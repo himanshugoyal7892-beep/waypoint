@@ -57,11 +57,8 @@
     "yalc": "^1.0.0-pre.53"
   },
   "peerDependencies": {
-    "@medusajs/admin-sdk": "~2.4.0",
     "@medusajs/framework": "~2.4.0",
-    "@medusajs/icons": "~2.4.0",
-    "@medusajs/medusa": "~2.4.0",
-    "@medusajs/ui": "^4.0.4"
+    "@medusajs/medusa": "~2.4.0"
   },
   "engines": {
     "node": ">=20"
