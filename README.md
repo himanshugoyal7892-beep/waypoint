@@ -23,12 +23,18 @@ apps/web            Next.js 15 dashboard + all APIs (admin, builder, public SDK)
   src/server        services, auth adapter, ownership, rate limiting, builder pass, http helpers
   src/components    shadcn-style UI primitives and dashboard components
   tests/unit        Vitest unit tests
-packages/sdk        Embeddable tour script (vanilla TS → apps/web/public/sdk/product-tour.js, 13.5 KB gzip)
+packages/sdk        Embeddable tour script (vanilla TS → apps/web/public/sdk/product-tour.js, 16.9 KB gzip)
 packages/shared     Zod schemas, enums, limits, URL/origin/ordering/publish rules (used by API, UI and SDK)
 packages/config     shared tsconfig and ESLint flat config
 scripts/            verify.sh (full verification), offline-check.sh (no-network subset)
-docs/               architecture, schema decisions, verification status
+integrations/medusa-plugin-waypoint   Medusa 2.4 plugin + admin screens (own npm toolchain)
+deploy/             docker-compose, nginx and env template for self-hosting
+Dockerfile          production image (Next.js standalone + Prisma migrations on start)
+docs/               architecture, schema decisions, verification status,
+                    hosting-redington.md (waypoint.redingtonpartner.com + Medusa 2.4)
 ```
+
+**Self-hosting with Medusa 2.4:** start with [`docs/hosting-redington.md`](docs/hosting-redington.md).
 
 ## Prerequisites
 
@@ -85,6 +91,8 @@ See [`.env.example`](.env.example). Only `NEXT_PUBLIC_*` variables reach the bro
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | server   | Distributed rate limiting                                                               |
 | `ALLOW_MEMORY_RATE_LIMIT_IN_PRODUCTION`              | server   | `true` lets a demo/staging deployment run without Upstash (weaker, per-instance limits) |
 | `BUILDER_PASS_TTL_MINUTES`                           | server   | Builder pass lifetime (5–120, default 120)                                              |
+| `REDIS_URL`                                          | server   | Redis for `RATE_LIMIT_DRIVER=redis` (e.g. Medusa's Redis)                               |
+| `WAYPOINT_INTEGRATION_SECRET`                        | server   | Bearer secret for `/api/integration/v1` (Medusa plugin); ≥ 32 chars, empty = off        |
 | `ANTHROPIC_API_KEY`                                  | server   | Turns on the AI features (draft a tour, wording help, explain drop-offs)                |
 | `AI_MODEL`                                           | server   | Claude model for the AI features (default `claude-sonnet-5-5`)                          |
 | `SEED_CLERK_USER_ID`, `SEED_USER_EMAIL`              | server   | Seed owner                                                                              |

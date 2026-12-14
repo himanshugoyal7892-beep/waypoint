@@ -206,6 +206,15 @@ export async function getProjectInsights(userId: string, projectId: string) {
   return one!;
 }
 
+/**
+ * Insights for one project without a dashboard user: only for the server-to-server integration
+ * API, which authenticates with WAYPOINT_INTEGRATION_SECRET instead.
+ */
+export async function getProjectInsightsForIntegration(projectId: string) {
+  const [one] = await loadInsights([projectId]);
+  return one ?? null;
+}
+
 /** Every project of the user, most recently created first. */
 export async function getHomeInsights(userId: string) {
   const ids = await db.project.findMany({

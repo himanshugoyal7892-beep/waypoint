@@ -1,0 +1,12 @@
+**/node_modules
+**/.next
+**/.turbo
+**/dist
+**/.medusa
+**/.env
+**/.env.*
+!.env.example
+.git
+integrations
+docs
+**/*.log

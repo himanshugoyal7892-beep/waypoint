@@ -8,3 +8,8 @@ apps/web/prisma/migrations/**/*.sql
 packages/sdk/dist
 apps/web/public/sdk/product-tour.js
 apps/web/public/sdk/product-tour-builder.js
+
+# Medusa plugin (own toolchain)
+integrations/**/node_modules
+integrations/**/.medusa
+integrations/**/package-lock.json

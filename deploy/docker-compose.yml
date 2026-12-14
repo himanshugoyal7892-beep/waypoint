@@ -1,0 +1,19 @@
+# Runs Waypoint next to an existing Medusa 2.4 setup. It reuses Medusa's PostgreSQL server
+# (with its own "waypoint" database) and Medusa's Redis. Start from this folder:
+#   docker compose --env-file waypoint.env up -d --build
+services:
+  waypoint:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL}
+        NEXT_PUBLIC_SDK_URL: ${NEXT_PUBLIC_SDK_URL}
+        NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY}
+    image: waypoint:1.0.0
+    container_name: waypoint
+    restart: unless-stopped
+    env_file: waypoint.env
+    ports:
+      # Only nginx on the same host should reach this port.
+      - "127.0.0.1:3000:3000"

@@ -4,6 +4,7 @@ import { env } from "../env";
 import { ApiError } from "../http/errors";
 import { MemoryRateLimiter } from "./memory";
 import type { RateLimitPolicy, RateLimiter } from "./types";
+import { RedisRateLimiter } from "./redis";
 import { UpstashRateLimiter } from "./upstash";
 
 export const POLICIES = {
@@ -15,6 +16,8 @@ export const POLICIES = {
   builder: { limit: 300, windowMs: 60_000 },
   /** AI calls cost money: per signed-in user (or builder pass). */
   ai: { limit: 20, windowMs: 60_000 },
+  /** Medusa plugin's server-to-server calls (per Medusa server IP). */
+  integration: { limit: 120, windowMs: 60_000 },
 } as const satisfies Record<string, RateLimitPolicy>;
 
 export type PolicyName = keyof typeof POLICIES;
@@ -26,12 +29,14 @@ function limiterFor(name: PolicyName): RateLimiter {
   if (!l) {
     const e = env();
     l =
-      e.RATE_LIMIT_DRIVER === "upstash"
-        ? new UpstashRateLimiter(POLICIES[name], name, {
-            url: e.UPSTASH_REDIS_REST_URL!,
-            token: e.UPSTASH_REDIS_REST_TOKEN!,
-          })
-        : new MemoryRateLimiter(POLICIES[name]);
+      e.RATE_LIMIT_DRIVER === "redis"
+        ? new RedisRateLimiter(POLICIES[name], name, e.REDIS_URL!)
+        : e.RATE_LIMIT_DRIVER === "upstash"
+          ? new UpstashRateLimiter(POLICIES[name], name, {
+              url: e.UPSTASH_REDIS_REST_URL!,
+              token: e.UPSTASH_REDIS_REST_TOKEN!,
+            })
+          : new MemoryRateLimiter(POLICIES[name]);
     limiters.set(name, l);
   }
   return l;
