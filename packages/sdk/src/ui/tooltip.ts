@@ -12,6 +12,7 @@ import {
   type Placement,
 } from "@floating-ui/dom";
 import { keepAttached } from "./keep-attached";
+import { isolateFromPage } from "./isolate";
 import { STYLES } from "./styles";
 
 export interface TooltipActions {
@@ -110,6 +111,7 @@ export class TourUI {
     this.highlight.setAttribute("aria-hidden", "true");
     this.root.append(style, this.highlight);
     this.applyTheme();
+    isolateFromPage(this.host);
     document.documentElement.appendChild(this.host);
     this.release = keepAttached(this.host);
     TourUI.live.add(this);
