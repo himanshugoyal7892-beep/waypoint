@@ -1,11 +1,23 @@
 "use client";
 
-import { ArrowDown, ArrowUp, BarChart3, ExternalLink, Hand, Pencil, Zap } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  BarChart3,
+  ExternalLink,
+  Hand,
+  Loader2,
+  Pencil,
+  Zap,
+} from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import * as React from "react";
 import { HealthBadge } from "@/components/insights";
 import { TourStatusBadge } from "@/components/layout";
+import { useToast } from "@/components/toast";
 import { Button } from "@/components/ui/button";
+import { apiFetch } from "@/lib/api-client";
 import type { HealthResult as TourHealth } from "@/server/insights/health";
 import { cn } from "@/lib/utils";
 import { tryOnSiteUrl, whoLabels, type TourWho } from "./tour-labels";
@@ -24,6 +36,13 @@ export interface TourRow extends TourWho {
   completed30d: number;
   priority: number;
 }
+
+type BulkAction = "publish" | "unpublish" | "archive";
+const BULK: Record<BulkAction, { label: string; done: string; from: TourRow["status"][] }> = {
+  publish: { label: "Publish", done: "Published", from: ["DRAFT"] },
+  unpublish: { label: "Unpublish", done: "Unpublished", from: ["PUBLISHED"] },
+  archive: { label: "Archive", done: "Archived", from: ["DRAFT", "PUBLISHED"] },
+};
 
 type SortKey = "name" | "health" | "steps" | "updatedAt" | "started";
 
@@ -55,6 +74,49 @@ export function ToursTable({
     key: "updatedAt",
     dir: -1,
   });
+  const router = useRouter();
+  const toast = useToast();
+  const [picked, setPicked] = React.useState<Set<string>>(new Set());
+  const [busy, setBusy] = React.useState<BulkAction | null>(null);
+  // Forget picks that are no longer listed (search or status filter changed).
+  React.useEffect(() => {
+    setPicked((p) => new Set([...p].filter((id) => rows.some((r) => r.id === id))));
+  }, [rows]);
+  const toggle = (id: string) =>
+    setPicked((p) => {
+      const n = new Set(p);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+  const allPicked = rows.length > 0 && rows.every((r) => picked.has(r.id));
+
+  async function bulk(action: BulkAction) {
+    const targets = rows.filter((r) => picked.has(r.id) && BULK[action].from.includes(r.status));
+    if (!targets.length) return;
+    setBusy(action);
+    let ok = 0;
+    const failed: string[] = [];
+    for (const t of targets) {
+      try {
+        await apiFetch(`/api/admin/v1/tours/${t.id}/${action}`, { method: "POST" });
+        ok++;
+      } catch {
+        failed.push(t.name);
+      }
+    }
+    setBusy(null);
+    setPicked(new Set());
+    if (ok) toast.success(`${BULK[action].done} ${ok} ${ok === 1 ? "tour" : "tours"}`);
+    if (failed.length)
+      toast.error(
+        `${failed.length} couldn’t be ${BULK[action].done.toLowerCase()}`,
+        action === "publish"
+          ? `Open each to see what’s missing: ${failed.join(", ")}`
+          : failed.join(", "),
+      );
+    router.refresh();
+  }
 
   const shown = React.useMemo(() => {
     const list = rows;
@@ -104,8 +166,43 @@ export function ToursTable({
     );
   };
 
+  const pickedRows = rows.filter((r) => picked.has(r.id));
   return (
     <div className="space-y-3">
+      {pickedRows.length > 0 && (
+        <div
+          role="toolbar"
+          aria-label="Actions for selected tours"
+          className="flex flex-wrap items-center gap-2 rounded-xl border border-primary/30 bg-primary-soft px-4 py-2.5 text-sm"
+        >
+          <span className="font-medium text-primary">{pickedRows.length} selected</span>
+          <span className="flex-1" />
+          {(Object.keys(BULK) as BulkAction[]).map((a) => {
+            const n = pickedRows.filter((r) => BULK[a].from.includes(r.status)).length;
+            return (
+              <Button
+                key={a}
+                size="sm"
+                variant={a === "publish" ? "default" : "outline"}
+                disabled={n === 0 || busy !== null}
+                onClick={() => bulk(a)}
+              >
+                {busy === a && <Loader2 className="animate-spin" aria-hidden />}
+                {BULK[a].label}
+                {n > 0 && n < pickedRows.length ? ` (${n})` : ""}
+              </Button>
+            );
+          })}
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => setPicked(new Set())}
+            disabled={busy !== null}
+          >
+            Clear
+          </Button>
+        </div>
+      )}
       <div className="overflow-x-auto rounded-xl border border-border bg-card shadow-card">
         <table className="w-full text-sm">
           <caption className="sr-only">
@@ -113,6 +210,15 @@ export function ToursTable({
           </caption>
           <thead className="border-b border-border bg-muted/40 text-left text-xs text-muted-foreground">
             <tr>
+              <th scope="col" className="w-10 py-2.5 pl-4">
+                <input
+                  type="checkbox"
+                  aria-label="Select all tours"
+                  checked={allPicked}
+                  onChange={() => setPicked(allPicked ? new Set() : new Set(rows.map((r) => r.id)))}
+                  className="size-4 accent-[var(--color-primary)]"
+                />
+              </th>
               {header("name", "Tour")}
               <th scope="col" className="px-4 py-2.5 font-medium">
                 Status
@@ -131,7 +237,22 @@ export function ToursTable({
           </thead>
           <tbody className="divide-y divide-border">
             {shown.map((t) => (
-              <tr key={t.id} className="group relative transition-colors hover:bg-muted/50">
+              <tr
+                key={t.id}
+                className={cn(
+                  "group relative transition-colors hover:bg-muted/50",
+                  picked.has(t.id) && "bg-primary-soft/60",
+                )}
+              >
+                <td className="relative z-10 w-10 py-3 pl-4">
+                  <input
+                    type="checkbox"
+                    aria-label={`Select ${t.name}`}
+                    checked={picked.has(t.id)}
+                    onChange={() => toggle(t.id)}
+                    className="size-4 accent-[var(--color-primary)]"
+                  />
+                </td>
                 <td className="max-w-[26rem] px-4 py-3">
                   <Link
                     href={`${base}/tours/${t.id}`}
