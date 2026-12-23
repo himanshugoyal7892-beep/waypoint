@@ -19,6 +19,8 @@ export interface TooltipActions {
   onNext(): void;
   onBack(): void;
   onSkip(): void;
+  /** The element the step points at was removed or collapsed (e.g. a drawer closed). */
+  onTargetLost?(): void;
 }
 
 export interface TooltipView {
@@ -230,6 +232,13 @@ export class TourUI {
     placement: Placement | null,
   ) {
     const r = target.getBoundingClientRect();
+    if (!target.isConnected || (r.width === 0 && r.height === 0)) {
+      // Never leave a tip pointing at nothing in the corner: hide it and let the tour
+      // wait for the element to come back.
+      this.hide();
+      this.actions.onTargetLost?.();
+      return;
+    }
     Object.assign(this.highlight.style, {
       top: `${r.top - HIGHLIGHT_PADDING}px`,
       left: `${r.left - HIGHLIGHT_PADDING}px`,
@@ -238,11 +247,39 @@ export class TourUI {
     });
     const middleware = [
       offset(12 + HIGHLIGHT_PADDING),
-      placement ? flip({ padding: 8 }) : autoPlacement({ padding: 8 }),
-      shift({ padding: 8 }),
+      // When neither the chosen side nor its opposite fits (a narrow window), try above
+      // and below too, then keep the tip inside the window whatever happens.
+      placement
+        ? flip({ padding: 8, fallbackAxisSideDirection: "start" })
+        : autoPlacement({ padding: 8 }),
+      shift({ padding: 8, crossAxis: true }),
       arrow({ element: arrowEl }),
     ];
-    void computePosition(target, tip, {
+    // An element taller than the window (a long list): place the tip against the part
+    // that is on screen, not against an edge that is scrolled away.
+    const reference =
+      r.height > window.innerHeight * 0.8
+        ? {
+            contextElement: target,
+            getBoundingClientRect: () => {
+              const b = target.getBoundingClientRect();
+              const top = Math.max(b.top, 0);
+              const bottom = Math.min(b.bottom, window.innerHeight);
+              const height = Math.max(bottom - top, 0);
+              return {
+                x: b.left,
+                y: top,
+                top,
+                left: b.left,
+                right: b.right,
+                bottom,
+                width: b.width,
+                height,
+              };
+            },
+          }
+        : target;
+    void computePosition(reference, tip, {
       strategy: "fixed",
       placement: placement ?? "bottom",
       middleware,

@@ -75,9 +75,32 @@ export function findElement(
   });
 }
 
-export function isInViewport(el: Element): boolean {
+/**
+ * In view with room to spare: `margin` pixels clear of every edge, so the highlight
+ * and the tip next to it fit too.
+ */
+export function isInViewport(el: Element, margin = 0): boolean {
   const r = el.getBoundingClientRect();
   return (
-    r.top >= 0 && r.left >= 0 && r.bottom <= window.innerHeight && r.right <= window.innerWidth
+    r.top >= margin &&
+    r.left >= 0 &&
+    r.bottom <= window.innerHeight - margin &&
+    r.right <= window.innerWidth
   );
+}
+
+/**
+ * False when something else sits on top of the element's middle, typically a sticky
+ * header the page has scrolled the element under. The tour's own UI doesn't count.
+ */
+export function isUncovered(el: Element): boolean {
+  if (typeof document.elementFromPoint !== "function") return true;
+  const r = el.getBoundingClientRect();
+  const x = r.left + r.width / 2;
+  const y = r.top + Math.min(r.height / 2, 24);
+  if (x < 0 || y < 0 || x > window.innerWidth || y > window.innerHeight) return true;
+  const hit = document.elementFromPoint(x, y);
+  if (!hit) return true;
+  if (hit === el || el.contains(hit) || hit.contains(el)) return true;
+  return !!hit.closest?.("[data-ptour-host]");
 }

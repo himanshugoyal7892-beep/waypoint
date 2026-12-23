@@ -4,7 +4,7 @@ import { matchPathPattern, normalizePathname } from "@waypoint/shared/url";
 import type { EventQueue, TrackInput } from "../analytics/queue";
 import { readJson, type KeyValueStore } from "../storage";
 import { TourUI } from "../ui/tooltip";
-import { findElement, isInViewport, type FindResult } from "./find-element";
+import { findElement, isInViewport, isUncovered, type FindResult } from "./find-element";
 
 export interface EngineDeps {
   /** `fresh` skips any cached copy (used when a linked tour was published moments ago). */
@@ -202,6 +202,13 @@ export class TourEngine {
       onNext: () => this.guard(() => this.next()),
       onBack: () => this.guard(() => this.back()),
       onSkip: () => this.guard(() => this.skip()),
+      // The step's element went away (a drawer closed, a list re-rendered): look for it
+      // again, the same way the step was first shown.
+      onTargetLost: () =>
+        this.guard(() => {
+          const a = this.active;
+          if (a) this.safeShow(a.index, 1);
+        }),
     });
     ui.hide();
     this.active = { tour, index, ui, abort: new AbortController(), pendingDirection: null };
@@ -250,15 +257,9 @@ export class TourEngine {
         return this.showStep(fallback, direction);
       return this.end(); // nothing left to show here: end gracefully
     }
-    if (!isInViewport(found.element)) {
-      const smooth = !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-      found.element.scrollIntoView({
-        block: "center",
-        inline: "nearest",
-        behavior: smooth ? "smooth" : "auto",
-      });
-    }
+    bringIntoView(found.element, true);
     a.ui.show(found.element, { step, index, total: a.tour.steps.length });
+    keepInViewWhilePageSettles(found.element, signal);
     this.track(a.tour, "step_viewed", index);
     if (step.advanceOnClick) {
       // Removed with the step's signal, so a click on a later step never counts twice.
@@ -388,4 +389,70 @@ export function deviceMatches(device: PublicTour["device"]): boolean {
     window.matchMedia?.(`(min-width: ${DESKTOP_MIN_WIDTH}px)`).matches ??
     window.innerWidth >= DESKTOP_MIN_WIDTH;
   return device === "DESKTOP" ? desktop : !desktop;
+}
+
+/** Room the highlight and tip need between the element and the window's edges. */
+const VIEW_MARGIN = 24;
+
+/** Elements taller than this (most of the window) are shown from their top. */
+const isTall = (el: Element) =>
+  el.getBoundingClientRect().height > window.innerHeight - VIEW_MARGIN * 4;
+
+/**
+ * Scrolls the element to the middle of the window when it's off screen, too close to an
+ * edge, or hidden under something such as a sticky header. Tall elements are shown from
+ * their top so the tip has somewhere to go.
+ */
+function bringIntoView(el: Element, smoothAllowed: boolean): void {
+  const tall = isTall(el);
+  const ok = tall
+    ? el.getBoundingClientRect().top >= 0 &&
+      el.getBoundingClientRect().top < window.innerHeight / 2 &&
+      isUncovered(el)
+    : isInViewport(el, VIEW_MARGIN) && isUncovered(el);
+  if (ok) return;
+  const smooth = smoothAllowed && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  el.scrollIntoView({
+    block: tall ? "start" : "center",
+    inline: "nearest",
+    behavior: smooth ? "smooth" : "auto",
+  });
+  if (tall && !smooth) uncoverTop(el);
+  else if (tall) setTimeout(() => uncoverTop(el), 700);
+}
+
+/**
+ * Pages often load more content a moment after a step appears (tables, banners), pushing
+ * the element out of view. For a few seconds, put it back, unless the visitor scrolls.
+ */
+function keepInViewWhilePageSettles(el: Element, signal: AbortSignal): void {
+  let visitorScrolled = false;
+  const mark = () => (visitorScrolled = true);
+  const opts = { passive: true, signal } as AddEventListenerOptions;
+  window.addEventListener("wheel", mark, opts);
+  window.addEventListener("touchmove", mark, opts);
+  window.addEventListener("keydown", mark, opts);
+  for (const ms of [900, 2000, 3500]) {
+    const t = setTimeout(() => {
+      if (signal.aborted || visitorScrolled || !el.isConnected) return;
+      bringIntoView(el, false);
+    }, ms);
+    signal.addEventListener("abort", () => clearTimeout(t), { once: true });
+  }
+}
+
+/** After scrolling a tall element to the top, step back past a sticky header covering it. */
+function uncoverTop(el: Element): void {
+  if (typeof document.elementFromPoint !== "function" || isUncovered(el)) return;
+  const r = el.getBoundingClientRect();
+  let hit = document.elementFromPoint(r.left + r.width / 2, Math.max(r.top, 0) + 4);
+  while (hit && hit !== document.body) {
+    const pos = getComputedStyle(hit).position;
+    if (pos === "fixed" || pos === "sticky") {
+      const cover = hit.getBoundingClientRect().bottom - r.top + 12;
+      if (cover > 0) window.scrollBy?.({ top: -cover, behavior: "auto" });
+      return;
+    }
+    hit = hit.parentElement;
+  }
 }

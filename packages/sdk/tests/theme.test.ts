@@ -43,6 +43,19 @@ describe("tip theme", () => {
   it("renders dots or a bar while keeping the spoken step count", () => {
     const target = document.createElement("button");
     document.body.append(target);
+    // happy-dom has no layout: give the target a visible box, as a real page would.
+    target.getBoundingClientRect = () =>
+      ({
+        x: 10,
+        y: 10,
+        top: 10,
+        left: 10,
+        right: 110,
+        bottom: 40,
+        width: 100,
+        height: 30,
+        toJSON() {},
+      }) as DOMRect;
     const step = {
       id: "s",
       stepOrder: 2,

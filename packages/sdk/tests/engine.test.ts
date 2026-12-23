@@ -701,3 +701,71 @@ describe("tour controls", () => {
     expect(q(".title")?.textContent).toBe("Title 1");
   });
 });
+
+describe("when the step's element goes away", () => {
+  const el = (id: string) => document.querySelector<HTMLElement>(`[data-tour-id="${id}"]`)!;
+  it("hides the tip instead of leaving it in the corner, and shows it again when the element returns", async () => {
+    addTargets("t1", "t2", "t3");
+    const { engine } = setup([tour()], { findTimeoutMs: 500 });
+    await engine.evaluate();
+    await tick();
+    click("Next");
+    await tick(20);
+    expect(q(".counter")?.textContent).toBe("2 of 3");
+    // A drawer closes: the element is removed from the page.
+    el("t2").remove();
+    window.dispatchEvent(new Event("resize"));
+    await tick(20);
+    expect(q(".tooltip")).toBeNull();
+    // It opens again: the same step comes back.
+    addTargets("t2");
+    await tick(300);
+    expect(q(".counter")?.textContent).toBe("2 of 3");
+  });
+
+  it("moves on gracefully when the element doesn't come back", async () => {
+    addTargets("t1", "t2");
+    const t = tour({ steps: [step(1), step(2)] });
+    const { engine, events } = setup([t]);
+    await engine.evaluate();
+    await tick();
+    click("Next");
+    await tick(20);
+    el("t2").remove();
+    window.dispatchEvent(new Event("resize"));
+    await tick(200);
+    expect(q(".tooltip")).toBeNull();
+    expect(names(events)).toContain("element_not_found");
+    expect(engine.isActive).toBe(false);
+  });
+});
+
+describe("bringing the step's element into view", () => {
+  it("scrolls an element hidden under a sticky header to the middle of the window", async () => {
+    addTargets("t1");
+    const header = document.createElement("header");
+    document.body.prepend(header);
+    (document as unknown as { elementFromPoint: unknown }).elementFromPoint = () => header;
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    const { engine } = setup([tour({ steps: [step(1)] })]);
+    await engine.evaluate();
+    await tick();
+    expect(scroll).toHaveBeenCalledWith(expect.objectContaining({ block: "center" }));
+    expect(q(".counter")?.textContent).toBe("1 of 1");
+    delete (document as unknown as { elementFromPoint?: unknown }).elementFromPoint;
+  });
+
+  it("leaves the page alone when the element is already clearly visible", async () => {
+    addTargets("t1");
+    const target = document.querySelector('[data-tour-id="t1"]')!;
+    (document as unknown as { elementFromPoint: unknown }).elementFromPoint = () => target;
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    const { engine } = setup([tour({ steps: [step(1)] })]);
+    await engine.evaluate();
+    await tick();
+    expect(scroll).not.toHaveBeenCalled();
+    delete (document as unknown as { elementFromPoint?: unknown }).elementFromPoint;
+  });
+});
