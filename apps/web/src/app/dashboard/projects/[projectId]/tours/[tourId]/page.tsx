@@ -1,4 +1,4 @@
-import { BarChart3, Link2, ListOrdered, Plus, Sparkles, Users } from "lucide-react";
+import { BarChart3, ExternalLink, Link2, ListOrdered, Plus, Sparkles, Users } from "lucide-react";
 import { TourReview } from "@/components/ai/tour-review";
 import { RefreshOnFocus } from "@/components/refresh-on-focus";
 import { HealthBadge, HealthPanel } from "@/components/insights";
@@ -8,6 +8,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DeleteTourButton } from "@/components/delete-buttons";
 import { DuplicateTourButton } from "@/components/tours/duplicate-tour-button";
+import { liveOrigins, tryOnSiteUrl } from "@/components/tours/tour-labels";
 import { CopyButton } from "@/components/common";
 import { TourForm } from "@/components/forms/tour-form";
 import { TourTargetingForm } from "@/components/forms/tour-targeting-form";
@@ -63,6 +64,18 @@ export default async function TourPage({
   const shareLink = `${firstOrigin}${linkPage}?${PRODUCT.sdk.startQueryParam}=${encodeURIComponent(tour.id)}`;
   const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : "");
 
+  // "Try it" links: a published tour on its first page that isn't a pattern.
+  const tryPage = [tour.startUrl, ...tour.steps.map((s) => s.pageUrl)].find(
+    (p) => !p.includes("*"),
+  );
+  const tries =
+    tour.status === "PUBLISHED" && tryPage
+      ? liveOrigins(tour.project.allowedOrigins)
+          .map((s) => ({ ...s, href: tryOnSiteUrl(s.origin, tryPage, tour.id) }))
+          .filter((s): s is typeof s & { href: string } => s.href !== null)
+          .sort((a, b) => Number(b.label.startsWith("UAT")) - Number(a.label.startsWith("UAT")))
+      : [];
+
   return (
     <>
       <PageHeader
@@ -75,6 +88,19 @@ export default async function TourPage({
                 <HealthBadge health={health} />
               </a>
             )}
+            {tries.map((s) => (
+              <Button key={s.origin} variant="outline" asChild>
+                <a
+                  href={s.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title={`Start on ${s.label}`}
+                >
+                  <ExternalLink aria-hidden />{" "}
+                  {s.label.startsWith("UAT") ? "Try on UAT" : "Try live"}
+                </a>
+              </Button>
+            ))}
             <Button variant="outline" asChild>
               <Link href={`${base}/analytics`}>
                 <BarChart3 aria-hidden /> Analytics
