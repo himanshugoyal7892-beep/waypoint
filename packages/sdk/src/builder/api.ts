@@ -20,6 +20,7 @@ export interface BuilderStep {
   nextButtonLabel: string;
   backButtonLabel: string;
   allowSkip: boolean;
+  advanceOnClick?: boolean;
 }
 
 export interface BuilderTour {
@@ -42,6 +43,7 @@ export interface StepInput {
   nextButtonLabel: string;
   backButtonLabel: string;
   allowSkip: boolean;
+  advanceOnClick?: boolean;
 }
 
 export interface AiDraft {
@@ -197,6 +199,7 @@ export function toPublicTour(t: BuilderTour): PublicTour {
       nextButtonLabel: s.nextButtonLabel,
       backButtonLabel: s.backButtonLabel,
       allowSkip: s.allowSkip,
+      advanceOnClick: s.advanceOnClick ?? false,
     })),
   };
 }

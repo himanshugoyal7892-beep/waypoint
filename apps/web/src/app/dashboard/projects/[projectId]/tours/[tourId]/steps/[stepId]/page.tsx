@@ -57,6 +57,7 @@ export default async function EditStepPage({
           nextButtonLabel: step.nextButtonLabel,
           backButtonLabel: step.backButtonLabel,
           allowSkip: step.allowSkip,
+          advanceOnClick: step.advanceOnClick,
         }}
       />
     </div>

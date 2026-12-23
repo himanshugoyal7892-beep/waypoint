@@ -203,6 +203,8 @@ model TourStep {
   nextButtonLabel String    @default("Next") @db.VarChar(30)
   backButtonLabel String    @default("Back") @db.VarChar(30)
   allowSkip       Boolean   @default(true)
+  /// Go to the next step when the visitor clicks the highlighted element.
+  advanceOnClick  Boolean   @default(false)
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 

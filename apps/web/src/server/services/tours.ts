@@ -49,6 +49,7 @@ export const stepSelect = {
   nextButtonLabel: true,
   backButtonLabel: true,
   allowSkip: true,
+  advanceOnClick: true,
   createdAt: true,
   updatedAt: true,
 } satisfies Prisma.TourStepSelect;

@@ -29,6 +29,7 @@ const stepFields = {
   nextButtonLabel: buttonLabel("Next button label"),
   backButtonLabel: buttonLabel("Back button label"),
   allowSkip: z.boolean({ invalid_type_error: "Allow skip must be true or false." }),
+  advanceOnClick: z.boolean({ invalid_type_error: "Advance on click must be true or false." }),
 };
 
 const titleOrDescription = (v: { title?: string; description?: string }) =>
@@ -44,6 +45,7 @@ export const createStepSchema = z
     nextButtonLabel: stepFields.nextButtonLabel.default("Next"),
     backButtonLabel: stepFields.backButtonLabel.default("Back"),
     allowSkip: stepFields.allowSkip.default(true),
+    advanceOnClick: stepFields.advanceOnClick.default(false),
   })
   .refine(titleOrDescription, { message: "Add a title or a description.", path: ["title"] });
 export type CreateStepInput = z.infer<typeof createStepSchema>;

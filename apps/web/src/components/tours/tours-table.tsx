@@ -1,16 +1,16 @@
 "use client";
 
-import { ArrowDown, ArrowUp, BarChart3, Hand, Pencil, Search, Zap } from "lucide-react";
+import { ArrowDown, ArrowUp, BarChart3, ExternalLink, Hand, Pencil, Zap } from "lucide-react";
 import Link from "next/link";
 import * as React from "react";
 import { HealthBadge } from "@/components/insights";
 import { TourStatusBadge } from "@/components/layout";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import type { HealthResult as TourHealth } from "@/server/insights/health";
 import { cn } from "@/lib/utils";
+import { tryOnSiteUrl, whoLabels, type TourWho } from "./tour-labels";
 
-export interface TourRow {
+export interface TourRow extends TourWho {
   id: string;
   name: string;
   description: string | null;
@@ -20,9 +20,11 @@ export interface TourRow {
   steps: number;
   updatedAt: string;
   health: TourHealth | null;
+  started30d: number;
+  completed30d: number;
 }
 
-type SortKey = "name" | "health" | "steps" | "updatedAt";
+type SortKey = "name" | "health" | "steps" | "updatedAt" | "started";
 
 const rel = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
 function ago(iso: string) {
@@ -39,30 +41,34 @@ function ago(iso: string) {
   });
 }
 
-export function ToursTable({ rows, base }: { rows: TourRow[]; base: string }) {
-  const [q, setQ] = React.useState("");
+export function ToursTable({
+  rows,
+  base,
+  sites = [],
+}: {
+  rows: TourRow[];
+  base: string;
+  sites?: { origin: string; label: string }[];
+}) {
   const [sort, setSort] = React.useState<{ key: SortKey; dir: 1 | -1 }>({
     key: "updatedAt",
     dir: -1,
   });
 
   const shown = React.useMemo(() => {
-    const needle = q.trim().toLowerCase();
-    const list = needle
-      ? rows.filter((r) =>
-          [r.name, r.description ?? "", r.startUrl].some((s) => s.toLowerCase().includes(needle)),
-        )
-      : rows;
+    const list = rows;
     const val = (r: TourRow): string | number =>
       sort.key === "health"
         ? (r.health?.score ?? -1)
-        : sort.key === "updatedAt"
-          ? Date.parse(r.updatedAt)
-          : sort.key === "steps"
-            ? r.steps
-            : r.name.toLowerCase();
+        : sort.key === "started"
+          ? r.started30d
+          : sort.key === "updatedAt"
+            ? Date.parse(r.updatedAt)
+            : sort.key === "steps"
+              ? r.steps
+              : r.name.toLowerCase();
     return [...list].sort((a, b) => (val(a) > val(b) ? 1 : val(a) < val(b) ? -1 : 0) * sort.dir);
-  }, [rows, q, sort]);
+  }, [rows, sort]);
 
   const header = (key: SortKey, label: string, className?: string) => {
     const on = sort.key === key;
@@ -99,21 +105,6 @@ export function ToursTable({ rows, base }: { rows: TourRow[]; base: string }) {
 
   return (
     <div className="space-y-3">
-      <div className="relative max-w-sm">
-        <Search
-          aria-hidden
-          className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-        />
-        <Input
-          type="search"
-          aria-label="Search tours"
-          placeholder="Search by name or page"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          className="bg-card pl-9"
-        />
-      </div>
-
       <div className="overflow-x-auto rounded-xl border border-border bg-card shadow-card">
         <table className="w-full text-sm">
           <caption className="sr-only">
@@ -125,7 +116,11 @@ export function ToursTable({ rows, base }: { rows: TourRow[]; base: string }) {
               <th scope="col" className="px-4 py-2.5 font-medium">
                 Status
               </th>
+              <th scope="col" className="px-4 py-2.5 font-medium">
+                Who
+              </th>
               {header("health", "Health")}
+              {header("started", "Starts, 30 d", "text-right")}
               {header("steps", "Steps", "text-right")}
               {header("updatedAt", "Updated")}
               <th scope="col" className="px-4 py-2.5">
@@ -165,10 +160,30 @@ export function ToursTable({ rows, base }: { rows: TourRow[]; base: string }) {
                   <TourStatusBadge status={t.status} />
                 </td>
                 <td className="px-4 py-3">
+                  <div className="flex max-w-[16rem] flex-wrap gap-1">
+                    {whoLabels(t).map((w) => (
+                      <span
+                        key={w}
+                        className="rounded-full bg-muted px-2 py-0.5 text-xs whitespace-nowrap"
+                      >
+                        {w}
+                      </span>
+                    ))}
+                  </div>
+                </td>
+                <td className="px-4 py-3">
                   {t.health ? (
                     <HealthBadge health={t.health} size="sm" />
                   ) : (
                     <span className="text-xs text-muted-foreground">Not enough data</span>
+                  )}
+                </td>
+                <td className="px-4 py-3 text-right tabular-nums">
+                  {t.started30d.toLocaleString()}
+                  {t.started30d > 0 && (
+                    <span className="block text-xs text-muted-foreground">
+                      {Math.round((t.completed30d / t.started30d) * 100)}% finished
+                    </span>
                   )}
                 </td>
                 <td className="px-4 py-3 text-right tabular-nums">{t.steps}</td>
@@ -179,6 +194,23 @@ export function ToursTable({ rows, base }: { rows: TourRow[]; base: string }) {
                 </td>
                 <td className="relative z-10 px-3 py-3">
                   <div className="flex justify-end gap-1 opacity-70 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+                    {t.status === "PUBLISHED" &&
+                      sites.map((s) => {
+                        const href = tryOnSiteUrl(s.origin, t.startUrl, t.id);
+                        return href ? (
+                          <Button key={s.origin} variant="ghost" size="icon" asChild>
+                            <a
+                              href={href}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              aria-label={`Start ${t.name} on ${s.label}`}
+                              title={`Start on ${s.label}`}
+                            >
+                              <ExternalLink aria-hidden />
+                            </a>
+                          </Button>
+                        ) : null;
+                      })}
                     <Button variant="ghost" size="icon" asChild>
                       <Link href={`${base}/tours/${t.id}`} aria-label={`Edit ${t.name}`}>
                         <Pencil aria-hidden />
@@ -196,26 +228,9 @@ export function ToursTable({ rows, base }: { rows: TourRow[]; base: string }) {
                 </td>
               </tr>
             ))}
-            {shown.length === 0 && (
-              <tr>
-                <td colSpan={6} className="px-4 py-10 text-center text-sm text-muted-foreground">
-                  No tours match “{q}”.{" "}
-                  <button
-                    type="button"
-                    onClick={() => setQ("")}
-                    className="font-medium text-primary hover:underline"
-                  >
-                    Clear search
-                  </button>
-                </td>
-              </tr>
-            )}
           </tbody>
         </table>
       </div>
-      <p className="text-xs text-muted-foreground" aria-live="polite">
-        {shown.length} of {rows.length} {rows.length === 1 ? "tour" : "tours"}
-      </p>
     </div>
   );
 }

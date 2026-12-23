@@ -66,6 +66,7 @@ export async function getEligibleTours(projectId: string, path: string): Promise
           nextButtonLabel: true,
           backButtonLabel: true,
           allowSkip: true,
+          advanceOnClick: true,
         },
       },
     },

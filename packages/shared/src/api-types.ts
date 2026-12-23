@@ -54,6 +54,8 @@ export interface PublicTourStep {
   nextButtonLabel: string;
   backButtonLabel: string;
   allowSkip: boolean;
+  /** Go to the next step when the visitor clicks the highlighted element. */
+  advanceOnClick?: boolean;
 }
 
 export interface PublicTour {

@@ -54,6 +54,7 @@ export default async function NewStepPage({
           nextButtonLabel: "Next",
           backButtonLabel: "Back",
           allowSkip: true,
+          advanceOnClick: false,
         }}
       />
     </div>

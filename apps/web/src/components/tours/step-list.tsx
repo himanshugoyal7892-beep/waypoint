@@ -19,6 +19,7 @@ export interface StepRow {
   pageUrl: string;
   placement: string;
   allowSkip: boolean;
+  advanceOnClick?: boolean;
 }
 
 export function StepList({
@@ -115,6 +116,7 @@ export function StepList({
                   {s.placement === "AUTO" ? "auto place" : s.placement.toLowerCase()}
                 </Badge>
                 {!s.allowSkip && <Badge variant="warning">no skip</Badge>}
+                {s.advanceOnClick && <Badge variant="info">goes on when clicked</Badge>}
               </p>
             </div>
             <div className="flex shrink-0 items-center gap-0.5 opacity-70 transition-opacity group-hover:opacity-100 focus-within:opacity-100">

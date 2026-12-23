@@ -86,8 +86,14 @@ describe("step schemas", () => {
       nextButtonLabel: "Next",
       backButtonLabel: "Back",
       allowSkip: true,
+      advanceOnClick: false,
       description: "",
     });
+  });
+  it("accepts 'go on when clicked' and rejects non-booleans", () => {
+    expect(createStepSchema.parse({ ...base, advanceOnClick: true }).advanceOnClick).toBe(true);
+    expect(createStepSchema.safeParse({ ...base, advanceOnClick: "yes" }).success).toBe(false);
+    expect(updateStepSchema.parse({ advanceOnClick: true })).toEqual({ advanceOnClick: true });
   });
   it("requires a title or a description", () => {
     const r = createStepSchema.safeParse({ ...base, title: "  " });

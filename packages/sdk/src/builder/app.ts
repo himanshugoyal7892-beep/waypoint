@@ -890,6 +890,12 @@ export class BuilderApp {
       checked: v.allowSkip,
       onchange: (e: Event) => (v.allowSkip = (e.target as HTMLInputElement).checked),
     });
+    const onClick = h("input", {
+      id: "advanceOnClick",
+      type: "checkbox",
+      checked: v.advanceOnClick ?? false,
+      onchange: (e: Event) => (v.advanceOnClick = (e.target as HTMLInputElement).checked),
+    });
 
     return compact<Node>([
       h("strong", {}, f.stepId ? "Edit step" : `New step ${(this.tour?.steps.length ?? 0) + 1}`),
@@ -965,6 +971,12 @@ export class BuilderApp {
         ),
       ),
       h("label", { className: "check" }, skip, "Allow visitors to skip the tour on this step"),
+      h(
+        "label",
+        { className: "check" },
+        onClick,
+        "Go to the next step when the visitor clicks this element",
+      ),
       h(
         "div",
         { className: "row" },
@@ -1061,6 +1073,7 @@ export class BuilderApp {
         nextButtonLabel: s.nextButtonLabel,
         backButtonLabel: s.backButtonLabel,
         allowSkip: s.allowSkip,
+        advanceOnClick: s.advanceOnClick ?? false,
       },
       errors: {},
     };

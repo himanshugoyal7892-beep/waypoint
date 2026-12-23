@@ -3,10 +3,12 @@ import { Plus } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { EmptyState, PageHeader, TabNav } from "@/components/layout";
-import { ToursTable } from "@/components/tours/tours-table";
+import { liveOrigins } from "@/components/tours/tour-labels";
+import { ToursBoard } from "@/components/tours/tours-board";
 import { Button } from "@/components/ui/button";
 import { loadOr404 } from "@/lib/page-data";
 import { requirePageUser } from "@/server/auth";
+import { getProject } from "@/server/services/projects";
 import { listTours } from "@/server/services/tours";
 import { getProjectInsights } from "@/server/insights/service";
 
@@ -29,18 +31,23 @@ export default async function ToursPage({
   const [{ projectId }, sp] = await Promise.all([params, searchParams]);
   const status = TOUR_STATUSES.find((s) => s === sp.status);
   const user = await requirePageUser();
-  const [all, insights] = await loadOr404(() =>
-    Promise.all([listTours(user.id, projectId), getProjectInsights(user.id, projectId)]),
+  const [all, insights, project] = await loadOr404(() =>
+    Promise.all([
+      listTours(user.id, projectId),
+      getProjectInsights(user.id, projectId),
+      getProject(user.id, projectId),
+    ]),
   );
   const tours = status ? all.filter((t) => t.status === status) : all;
   const countOf = (s?: TourStatus) => (s ? all.filter((t) => t.status === s).length : all.length);
-  const healthOf = new Map(insights.tours.map((t) => [t.id, t.health]));
+  const insightOf = new Map(insights.tours.map((t) => [t.id, t]));
   const base = `/dashboard/projects/${projectId}`;
 
   return (
     <>
       <PageHeader
         title="Tours"
+        description="Grouped by journey: name a tour “Journey · Title” (for example “RFQ 2 · Request a quote”) to place it in a group."
         actions={
           <Button asChild>
             <Link href={`${base}/tours/new`}>
@@ -82,8 +89,9 @@ export default async function ToursPage({
           }
         />
       ) : (
-        <ToursTable
+        <ToursBoard
           base={base}
+          sites={liveOrigins(project.allowedOrigins)}
           rows={tours.map((t) => ({
             id: t.id,
             name: t.name,
@@ -93,7 +101,14 @@ export default async function ToursPage({
             triggerType: t.triggerType,
             steps: t._count.steps,
             updatedAt: t.updatedAt.toISOString(),
-            health: healthOf.get(t.id) ?? null,
+            health: insightOf.get(t.id)?.health ?? null,
+            started30d: insightOf.get(t.id)?.started30d ?? 0,
+            completed30d: insightOf.get(t.id)?.completed30d ?? 0,
+            loginState: t.loginState,
+            frequency: t.frequency,
+            intervalDays: t.intervalDays,
+            device: t.device,
+            audience: t.audience,
           }))}
         />
       )}

@@ -254,6 +254,32 @@ export class TourEngine {
     }
     a.ui.show(found.element, { step, index, total: a.tour.steps.length });
     this.track(a.tour, "step_viewed", index);
+    if (step.advanceOnClick) {
+      // Removed with the step's signal, so a click on a later step never counts twice.
+      found.element.addEventListener(
+        "click",
+        () => this.guard(() => this.advanceAfterClick(a, index)),
+        {
+          once: true,
+          signal,
+        },
+      );
+    }
+  }
+
+  /** The visitor clicked what the step highlights: go on, the way Next would. */
+  private advanceAfterClick(a: Active, index: number) {
+    if (this.active !== a || a.index !== index) return;
+    const target = a.tour.steps[index + 1];
+    // Last step, or the next one is on this page (it may appear because of the click).
+    if (!target || onThisPage(target.pageUrl)) return this.next();
+    // The click usually navigates by itself: remember where we are and let it happen.
+    this.track(a.tour, "next_clicked", index);
+    a.index = index + 1;
+    a.pendingDirection = 1;
+    this.saveProgress(a.tour, index + 1);
+    this.deps.analytics.flush(true);
+    a.ui.hide();
   }
 
   private next() {

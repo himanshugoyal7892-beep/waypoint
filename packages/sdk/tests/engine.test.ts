@@ -355,6 +355,61 @@ describe("pattern step pages and 'Every time' tours", () => {
   });
 });
 
+describe("steps that go on when the element is clicked", () => {
+  const el = (id: string) => document.querySelector<HTMLElement>(`[data-tour-id="${id}"]`)!;
+  it("shows the next step when the highlighted element is clicked", async () => {
+    addTargets("t1");
+    const t = tour({ steps: [step(1, { advanceOnClick: true }), step(2)] });
+    const { engine, events } = setup([t]);
+    await engine.evaluate();
+    await tick();
+    expect(q(".counter")?.textContent).toBe("1 of 2");
+    // The second target only appears after the click, like a form that opens.
+    el("t1").addEventListener("click", () => addTargets("t2"));
+    el("t1").click();
+    await tick(20);
+    expect(q(".counter")?.textContent).toBe("2 of 2");
+    expect(names(events)).toContain("next_clicked");
+  });
+
+  it("finishes the tour when the last step's element is clicked", async () => {
+    addTargets("t1");
+    const t = tour({ steps: [step(1, { advanceOnClick: true })] });
+    const { engine, events } = setup([t]);
+    await engine.evaluate();
+    await tick();
+    el("t1").click();
+    await tick();
+    expect(names(events)).toContain("tour_completed");
+    expect(host()).toBeNull();
+  });
+
+  it("lets a click that leaves the page navigate by itself and resumes there", async () => {
+    addTargets("t1");
+    const t = tour({ steps: [step(1, { advanceOnClick: true }), step(2, { pageUrl: "/quotes" })] });
+    const { engine, navigate, deps } = setup([t]);
+    await engine.evaluate();
+    await tick();
+    el("t1").click();
+    expect(navigate).not.toHaveBeenCalled();
+    expect(JSON.parse(deps.session.get("active")!).stepIndex).toBe(1);
+  });
+
+  it("ignores clicks on the element once the visitor has moved on", async () => {
+    addTargets("t1", "t2", "t3");
+    const t = tour({ steps: [step(1, { advanceOnClick: true }), step(2), step(3)] });
+    const { engine } = setup([t]);
+    await engine.evaluate();
+    await tick();
+    click("Next");
+    await tick();
+    expect(q(".counter")?.textContent).toBe("2 of 3");
+    el("t1").click();
+    await tick();
+    expect(q(".counter")?.textContent).toBe("2 of 3");
+  });
+});
+
 describe("cross-page tours and SPA navigation", () => {
   const multi = () =>
     tour({

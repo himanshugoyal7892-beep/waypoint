@@ -28,6 +28,7 @@ export interface StepValues {
   nextButtonLabel: string;
   backButtonLabel: string;
   allowSkip: boolean;
+  advanceOnClick: boolean;
 }
 
 const PLACEMENT_LABELS: Record<Placement, string> = {
@@ -245,6 +246,13 @@ export function StepForm({
             onCheckedChange={(c) => setValues((v) => ({ ...v, allowSkip: c }))}
             label="Allow skip"
             hint="Shows a Skip button so visitors can leave the tour on this step."
+          />
+          <Switch
+            id="step-advanceOnClick"
+            checked={values.advanceOnClick}
+            onCheckedChange={(c) => setValues((v) => ({ ...v, advanceOnClick: c }))}
+            label="Go on when the element is clicked"
+            hint="Moves to the next step as soon as the visitor clicks the highlighted element, for example a button that opens a form. Next still works too."
           />
         </fieldset>
 
