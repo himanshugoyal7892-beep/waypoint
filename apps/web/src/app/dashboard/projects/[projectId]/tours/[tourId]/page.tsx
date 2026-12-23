@@ -7,6 +7,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DeleteTourButton } from "@/components/delete-buttons";
+import { DuplicateTourButton } from "@/components/tours/duplicate-tour-button";
 import { CopyButton } from "@/components/common";
 import { TourForm } from "@/components/forms/tour-form";
 import { TourTargetingForm } from "@/components/forms/tour-targeting-form";
@@ -79,6 +80,7 @@ export default async function TourPage({
                 <BarChart3 aria-hidden /> Analytics
               </Link>
             </Button>
+            <DuplicateTourButton tourId={tour.id} toursHref={`${projectHref}/tours`} />
             <DeleteTourButton
               tourId={tour.id}
               name={tour.name}

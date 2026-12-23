@@ -1,11 +1,12 @@
 "use client";
 
 import { UserButton } from "@clerk/nextjs";
-import { FolderKanban, Home, Menu, Plus, X } from "lucide-react";
+import { FolderKanban, Home, Menu, Plus, Search, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import * as React from "react";
 import { Logo, YouAreHere } from "@/components/brand";
+import { openCommandPalette } from "@/components/command-palette";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { cn } from "@/lib/utils";
 
@@ -67,6 +68,20 @@ function NavContent({
 
   return (
     <div className="flex h-full flex-col">
+      <div className="px-3 pb-3">
+        <button
+          type="button"
+          onClick={() => {
+            onNavigate?.();
+            openCommandPalette();
+          }}
+          className="flex w-full items-center gap-2.5 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-ink-muted transition-colors outline-none hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-white/60"
+        >
+          <Search className="size-4 opacity-80" aria-hidden />
+          <span className="flex-1 text-left">Search</span>
+          <kbd className="rounded border border-white/15 px-1.5 text-[11px]">⌘K</kbd>
+        </button>
+      </div>
       <nav aria-label="Main" className="space-y-1 px-3">
         <NavLink
           href="/dashboard"

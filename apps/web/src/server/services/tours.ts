@@ -1,6 +1,7 @@
 import "server-only";
 import type { Prisma, TourStatus } from "@prisma/client";
 import {
+  LIMITS,
   targetingIssues,
   validatePublishable,
   type CreateTourInput,
@@ -66,6 +67,47 @@ export async function listTours(userId: string, projectId: string, status?: Tour
 export async function createTour(userId: string, projectId: string, input: CreateTourInput) {
   await ownProject(userId, projectId);
   return db.tour.create({ data: { ...input, projectId }, select: tourSelect });
+}
+
+/**
+ * Copies a tour, its targeting and its steps into a new draft in the same project. The copy
+ * is never published, so nothing changes for visitors until someone publishes it.
+ */
+export async function duplicateTour(userId: string, tourId: string) {
+  await ownTour(userId, tourId);
+  const src = await db.tour.findUniqueOrThrow({
+    where: { id: tourId },
+    select: {
+      ...tourSelect,
+      steps: { orderBy: { stepOrder: "asc" }, select: stepSelect },
+    },
+  });
+  const {
+    id: _id,
+    projectId,
+    status: _status,
+    version: _version,
+    createdAt: _c,
+    updatedAt: _u,
+    publishedAt: _p,
+    archivedAt: _a,
+    steps,
+    name,
+    ...settings
+  } = src;
+  const copyName = `${name} (copy)`.slice(0, LIMITS.tourName);
+  return db.tour.create({
+    data: {
+      ...settings,
+      projectId,
+      name: copyName,
+      status: "DRAFT",
+      steps: {
+        create: steps.map(({ id: _sid, tourId: _tid, createdAt: _sc, updatedAt: _su, ...s }) => s),
+      },
+    },
+    select: tourSelect,
+  });
 }
 
 export async function getTour(userId: string, tourId: string) {

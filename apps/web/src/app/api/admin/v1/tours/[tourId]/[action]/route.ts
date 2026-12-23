@@ -1,10 +1,17 @@
 import { json } from "@/server/http/respond";
 import { notFound } from "@/server/http/errors";
 import { adminRoute } from "@/server/http/route";
-import { archiveTour, publishTour, restoreTour, unpublishTour } from "@/server/services/tours";
+import {
+  archiveTour,
+  duplicateTour,
+  publishTour,
+  restoreTour,
+  unpublishTour,
+} from "@/server/services/tours";
 
-// POST /api/admin/v1/tours/{tourId}/publish | unpublish | archive | restore
+// POST /api/admin/v1/tours/{tourId}/publish | unpublish | archive | restore | duplicate
 const ACTIONS = {
+  duplicate: duplicateTour,
   publish: publishTour,
   unpublish: unpublishTour,
   archive: archiveTour,
