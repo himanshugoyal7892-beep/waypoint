@@ -14,8 +14,10 @@ export const STYLES = `
   background: var(--wp-bg, #fff); color: var(--wp-fg, #0f172a); border-radius: var(--wp-radius, 14px); padding: 16px 16px 12px;
   box-shadow: 0 12px 32px rgba(15,23,42,.25), 0 2px 6px rgba(15,23,42,.12);
   font: 14px/1.5 var(--wp-font, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif);
-  text-align: left; pointer-events: auto; outline: none;
+  text-align: left; pointer-events: auto; outline: none; animation: wp-in .18s ease-out;
 }
+@keyframes wp-in { from { opacity: 0; transform: translateY(4px) scale(.98); } }
+@media (prefers-reduced-motion: reduce) { .tooltip { animation: none; } }
 .arrow { position: absolute; width: 12px; height: 12px; background: var(--wp-bg, #fff); transform: rotate(45deg); }
 .header { display: flex; align-items: flex-start; gap: 12px; }
 .title { flex: 1; margin: 0; font-size: 16px; font-weight: 600; line-height: 1.35; font-family: inherit; color: inherit; }

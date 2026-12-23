@@ -210,6 +210,40 @@ describe("keyboard and accessibility", () => {
     expect(document.activeElement).toBe(before);
   });
 
+  it("leaves Escape, Tab and focus to the page while the visitor types in a page field", async () => {
+    addTargets("t1", "t2");
+    const field = document.createElement("input");
+    document.body.append(field);
+    const { engine, events } = setup([tour({ steps: [step(1), step(2)] })]);
+    await engine.evaluate();
+    await tick();
+    click("Next");
+    await tick();
+    field.focus();
+    const esc = new KeyboardEvent("keydown", { key: "Escape", cancelable: true });
+    window.dispatchEvent(esc);
+    expect(host()).not.toBeNull();
+    expect(names(events)).not.toContain("tour_skipped");
+    const tab = new KeyboardEvent("keydown", { key: "Tab", cancelable: true });
+    window.dispatchEvent(tab);
+    expect(tab.defaultPrevented).toBe(false);
+    expect(document.activeElement).toBe(field);
+  });
+
+  it("goes on and back with the arrow keys while focus is on the tooltip", async () => {
+    addTargets("t1", "t2", "t3");
+    const { engine } = setup([tour()]);
+    await engine.evaluate();
+    await tick();
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", cancelable: true }));
+    await tick();
+    expect(q(".counter")?.textContent).toBe("2 of 3");
+    (q(".btn.primary") as HTMLButtonElement).focus();
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", cancelable: true }));
+    await tick();
+    expect(q(".counter")?.textContent).toBe("1 of 3");
+  });
+
   it("keeps Tab focus inside the tooltip", async () => {
     addTargets("t1", "t2");
     const { engine } = setup([tour({ steps: [step(1), step(2)] })]);

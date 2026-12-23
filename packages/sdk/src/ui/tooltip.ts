@@ -94,6 +94,7 @@ export class TourUI {
   private readonly highlight: HTMLDivElement;
   private tooltip: HTMLDivElement | null = null;
   private stopAutoUpdate: (() => void) | null = null;
+  private shownBefore = false;
   private readonly previousFocus: Element | null;
   private readonly onKeyDown = (e: KeyboardEvent) => this.handleKey(e);
   private readonly release: () => void;
@@ -129,6 +130,8 @@ export class TourUI {
     const id = `ptour-${++uid}`;
 
     const tip = el("div", "tooltip");
+    // Hidden until first placed, so it never flashes in the page corner.
+    tip.style.visibility = "hidden";
     tip.setAttribute("role", "dialog");
     tip.setAttribute("aria-modal", "true");
     tip.tabIndex = -1;
@@ -199,7 +202,16 @@ export class TourUI {
     const placement = PLACEMENT[step.placement] ?? null;
     const update = () => this.position(target, tip, arrowEl, placement);
     this.stopAutoUpdate = autoUpdate(target, tip, update, { animationFrame: false });
-    primary.focus({ preventScroll: true });
+    // The first tip takes focus (keyboard users land on it). Later ones don't pull the visitor
+    // out of a field they are typing in, for example a quote form the previous step opened.
+    if (!this.shownBefore || !pageFieldFocused(this.host)) primary.focus({ preventScroll: true });
+    this.shownBefore = true;
+  }
+
+  /** True when keyboard focus is on one of the tooltip's own controls. */
+  private focusInTip(): boolean {
+    const active = this.root.activeElement;
+    return !!(active && this.tooltip?.contains(active));
   }
 
   private button(label: string, className: string, onClick: () => void) {
@@ -233,7 +245,7 @@ export class TourUI {
       placement: placement ?? "bottom",
       middleware,
     }).then(({ x, y, placement: final, middlewareData }) => {
-      Object.assign(tip.style, { left: `${x}px`, top: `${y}px` });
+      Object.assign(tip.style, { left: `${x}px`, top: `${y}px`, visibility: "" });
       const side = final.split("-")[0] as "top" | "bottom" | "left" | "right";
       const opposite = { top: "bottom", bottom: "top", left: "right", right: "left" }[side];
       const a = middlewareData.arrow;
@@ -247,12 +259,28 @@ export class TourUI {
     });
   }
 
-  /** Escape closes; Tab/Shift+Tab are kept inside the tooltip. */
+  /**
+   * Keys while focus is on the tooltip: Escape closes, ← and → go back and on, Tab stays
+   * inside. While the visitor works in the page itself (a form field, a drawer), every key
+   * belongs to the page, so its own Escape and Tab keep working.
+   */
   private handleKey(e: KeyboardEvent) {
     if (!this.tooltip) return;
+    const inTip = this.focusInTip();
     if (e.key === "Escape") {
+      if (!inTip && pageFieldFocused(this.host)) return;
+      if (!inTip && document.activeElement && document.activeElement !== document.body) return;
       e.stopPropagation();
       this.actions.onSkip();
+      return;
+    }
+    if (!inTip) return;
+    if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+      e.preventDefault();
+      const back = e.key === "ArrowLeft";
+      const rtl = getComputedStyle(this.tooltip).direction === "rtl";
+      if (back !== rtl) this.actions.onBack();
+      else this.actions.onNext();
       return;
     }
     if (e.key !== "Tab") return;
@@ -295,4 +323,16 @@ export class TourUI {
     if (prev && prev.isConnected && typeof prev.focus === "function")
       prev.focus({ preventScroll: true });
   }
+}
+
+/** Is the visitor typing in the page (an input, text area, select or editable area)? */
+function pageFieldFocused(host: Element): boolean {
+  const a = document.activeElement as HTMLElement | null;
+  if (!a || a === document.body || a === host) return false;
+  return (
+    a.isContentEditable ||
+    a instanceof HTMLInputElement ||
+    a instanceof HTMLTextAreaElement ||
+    a instanceof HTMLSelectElement
+  );
 }
