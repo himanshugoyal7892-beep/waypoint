@@ -22,6 +22,12 @@ export interface EngineDeps {
   navigate(path: string): void;
   log?(message: string): void;
   findTimeoutMs?: number;
+  /** Every recorded moment, with the tour itself (for example to tell Google Tag Manager). */
+  onEvent?(moment: {
+    eventName: TrackInput["eventName"];
+    tour: PublicTour;
+    stepIndex?: number;
+  }): void;
 }
 
 interface Progress {
@@ -353,6 +359,11 @@ export class TourEngine {
       ...(step ? { stepId: step.id, stepOrder: step.stepOrder } : {}),
       ...(errorCode ? { errorCode } : {}),
     });
+    try {
+      this.deps.onEvent?.({ eventName, tour, stepIndex });
+    } catch {
+      /* a listener must never break the tour */
+    }
   }
 
   /** Full teardown (used by ProductTour.stop and on fatal errors). */

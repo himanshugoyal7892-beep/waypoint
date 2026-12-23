@@ -1,4 +1,5 @@
 import { PRODUCT } from "@waypoint/shared/product-config";
+import { pushToDataLayer } from "./analytics/data-layer";
 import { EventQueue } from "./analytics/queue";
 import { fetchTours } from "./api";
 import { readConfig } from "./config";
@@ -21,6 +22,8 @@ declare global {
       builder?: boolean;
       /** Set by the preview bookmark: plays tours for the presenter, ignoring targeting rules. */
       preview?: boolean;
+      /** false stops tour events going to window.dataLayer (Google Tag Manager). Default: on. */
+      dataLayerEvents?: boolean;
     };
     ProductTour?: {
       version: string;
@@ -95,6 +98,11 @@ export function boot(): void {
     session,
     navigate: (path) => navigateTo(path),
     log,
+    // Tour moments for the site's own tags (GA4, CRM), unless turned off or a presenter preview.
+    ...(window.ProductTourConfig?.dataLayerEvents === false ||
+    window.ProductTourConfig?.preview === true
+      ? {}
+      : { onEvent: (m) => pushToDataLayer(m) }),
   });
   // ?tour_start=<id>: a link that opens the page with a tour running. Read it, then remove it
   // from the address bar so a reload doesn't restart the tour.

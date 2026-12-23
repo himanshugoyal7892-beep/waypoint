@@ -91,6 +91,64 @@ export default async function InstallPage({ params }: { params: Promise<{ projec
         </CardContent>
       </Card>
 
+      <Card id="data-layer">
+        <CardHeader>
+          <CardTitle>Tour events in Google Tag Manager</CardTitle>
+          <CardDescription>
+            When the page has a data layer, {PRODUCT.name} adds an event at each tour moment. Your
+            own tags can send them to Google Analytics or your CRM together with the customer code
+            your site already pushes, so you can see which partners started, finished or left a
+            tour. {PRODUCT.name} itself never stores who they are.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4 text-sm">
+          <table className="w-full text-left">
+            <caption className="sr-only">Events and what they mean</caption>
+            <thead className="text-xs text-muted-foreground">
+              <tr>
+                <th scope="col" className="pb-2 font-medium">
+                  Event
+                </th>
+                <th scope="col" className="pb-2 font-medium">
+                  When
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {[
+                ["waypoint_tour_started", "A tour starts"],
+                ["waypoint_step_viewed", "A step is shown (step_number, step_title)"],
+                ["waypoint_tour_completed", "The visitor finishes the last step"],
+                ["waypoint_tour_skipped", "The visitor closes the tour (step_number shows where)"],
+              ].map(([e, w]) => (
+                <tr key={e}>
+                  <td className="py-2 pr-4 font-mono text-xs">{e}</td>
+                  <td className="py-2 text-muted-foreground">{w}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <ol className="list-decimal space-y-1.5 pl-5 text-muted-foreground">
+            <li>
+              In Tag Manager, add Data Layer Variables for <code>waypoint.tour_name</code>,{" "}
+              <code>waypoint.step_number</code> and <code>waypoint.step_title</code>.
+            </li>
+            <li>
+              Add a Custom Event trigger with the event name <code>waypoint_.*</code> (use regex
+              matching).
+            </li>
+            <li>
+              Add a GA4 Event tag (or your CRM&apos;s tag) on that trigger, sending the event name,
+              those variables and the customer code.
+            </li>
+          </ol>
+          <p className="text-xs text-muted-foreground">
+            To turn this off, add <code>dataLayerEvents: false</code> to{" "}
+            <code>window.ProductTourConfig</code>. Preview runs from the bookmark are never sent.
+          </p>
+        </CardContent>
+      </Card>
+
       <Card>
         <CardHeader>
           <CardTitle>2. Allow your site&apos;s origins</CardTitle>

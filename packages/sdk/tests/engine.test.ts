@@ -355,6 +355,31 @@ describe("pattern step pages and 'Every time' tours", () => {
   });
 });
 
+describe("tour moments for listeners", () => {
+  it("passes each recorded moment and the tour to onEvent", async () => {
+    addTargets("t1", "t2", "t3");
+    const seen: string[] = [];
+    const { engine } = setup([tour()], {
+      onEvent: (m) => seen.push(`${m.eventName}:${m.stepIndex ?? "-"}:${m.tour.name}`),
+    });
+    await engine.evaluate();
+    await tick();
+    expect(seen.slice(0, 2)).toEqual(["tour_started:-:Demo", "step_viewed:0:Demo"]);
+  });
+
+  it("keeps the tour running when a listener throws", async () => {
+    addTargets("t1", "t2", "t3");
+    const { engine } = setup([tour()], {
+      onEvent: () => {
+        throw new Error("broken tag");
+      },
+    });
+    await engine.evaluate();
+    await tick();
+    expect(q(".counter")?.textContent).toBe("1 of 3");
+  });
+});
+
 describe("steps that go on when the element is clicked", () => {
   const el = (id: string) => document.querySelector<HTMLElement>(`[data-tour-id="${id}"]`)!;
   it("shows the next step when the highlighted element is clicked", async () => {
