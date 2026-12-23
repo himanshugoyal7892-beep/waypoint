@@ -114,6 +114,9 @@ export function allowedByFrequency(
         shows < max &&
         !(h?.lastShownAt && h.lastShownAt.getTime() >= v.visitStartedAt.getTime())
       );
+    case "ALWAYS":
+      // Every time: the script still shows it at most once per browser tab session.
+      return true;
     case "INTERVAL":
       return (
         !h?.completedAt &&

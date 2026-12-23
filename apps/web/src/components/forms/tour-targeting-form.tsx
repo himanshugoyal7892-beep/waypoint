@@ -44,6 +44,8 @@ const FREQUENCY_HELP: Record<Frequency, string> = {
   ONCE: "Shown once. Skipping or finishing ends it.",
   UNTIL_COMPLETED: "Shown again on later visits (once per visit) until finished, up to a limit.",
   INTERVAL: "Shown again after a gap of days, up to a limit, until finished.",
+  ALWAYS:
+    "Shown every time the page opens in a new browser tab, even after finishing. Good for demos and key flows.",
 };
 
 /** "Who sees it and when" rules for automatic tours. Saves only these fields. */
@@ -78,7 +80,12 @@ export function TourTargetingForm({
         // Sensible starting numbers when a choice first needs one.
         if (k === "audience" && !next.audienceDays)
           next.audienceDays = next.audience === "DORMANT_USERS" ? "30" : "14";
-        if (k === "frequency" && next.frequency !== "ONCE" && !next.maxShows)
+        if (
+          k === "frequency" &&
+          next.frequency !== "ONCE" &&
+          next.frequency !== "ALWAYS" &&
+          !next.maxShows
+        )
           next.maxShows = String(DEFAULT_MAX_SHOWS);
         if (k === "frequency" && next.frequency === "INTERVAL" && !next.intervalDays)
           next.intervalDays = "30";
@@ -100,7 +107,7 @@ export function TourTargetingForm({
           audienceDays: needsDays ? v.audienceDays : null,
           audienceBefore: v.audience === "EXISTING_USERS" ? v.audienceBefore : null,
           frequency: v.frequency,
-          maxShows: v.frequency === "ONCE" ? null : v.maxShows,
+          maxShows: v.frequency === "ONCE" || v.frequency === "ALWAYS" ? null : v.maxShows,
           intervalDays: v.frequency === "INTERVAL" ? v.intervalDays : null,
           startsAt: v.startsAt,
           endsAt: v.endsAt,
@@ -257,9 +264,10 @@ export function TourTargetingForm({
             <option value="ONCE">Once</option>
             <option value="UNTIL_COMPLETED">Until finished</option>
             <option value="INTERVAL">Repeat every few days</option>
+            <option value="ALWAYS">Every time</option>
           </Select>
         </Field>
-        {v.frequency !== "ONCE" && (
+        {v.frequency !== "ONCE" && v.frequency !== "ALWAYS" && (
           <div className="grid gap-4 sm:grid-cols-2">
             {v.frequency === "INTERVAL" && (
               <Field id="t-interval" label="Days between showings" error={err("intervalDays")}>

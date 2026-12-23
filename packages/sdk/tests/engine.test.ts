@@ -310,6 +310,51 @@ describe("missing elements", () => {
   });
 });
 
+describe("pattern step pages and 'Every time' tours", () => {
+  const productTour = () =>
+    tour({
+      startUrl: "/p/*",
+      frequency: "ALWAYS",
+      steps: [step(1, { pageUrl: "/p/*" }), step(2, { pageUrl: "/quotes" })],
+    });
+
+  it("shows a step on any page matching its pattern", async () => {
+    history.replaceState({}, "", "/p/asus-v16-laptop");
+    addTargets("t1");
+    const { engine } = setup([productTour()]);
+    await engine.evaluate();
+    await tick();
+    expect(q(".counter")?.textContent).toBe("1 of 2");
+  });
+
+  it("waits for the visitor instead of navigating to a pattern page", async () => {
+    history.replaceState({}, "", "/");
+    addTargets("t1", "t2");
+    const t = tour({
+      steps: [step(1), step(2, { pageUrl: "/p/*" })],
+    });
+    const { engine, navigate } = setup([t]);
+    await engine.evaluate();
+    await tick();
+    click("Next");
+    expect(navigate).not.toHaveBeenCalled();
+    history.pushState({}, "", "/p/any-product");
+    await engine.evaluate();
+    await tick();
+    expect(q(".counter")?.textContent).toBe("2 of 2");
+  });
+
+  it("'Every time' tours ignore this browser's finished/skipped memory", async () => {
+    history.replaceState({}, "", "/p/asus-v16-laptop");
+    localStorage.setItem("ptour:seen:tour1", "completed");
+    addTargets("t1");
+    const { engine } = setup([productTour()]);
+    await engine.evaluate();
+    await tick();
+    expect(q(".counter")?.textContent).toBe("1 of 2");
+  });
+});
+
 describe("cross-page tours and SPA navigation", () => {
   const multi = () =>
     tour({

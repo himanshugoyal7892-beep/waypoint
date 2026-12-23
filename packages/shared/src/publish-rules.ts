@@ -1,5 +1,5 @@
 import { checkSequentialOrders } from "./ordering";
-import { validatePathname, validatePathPattern } from "./url";
+import { validatePathPattern, validateStepPage } from "./url";
 
 export interface PublishableStep {
   id: string;
@@ -72,7 +72,7 @@ export function validatePublishable(tour: PublishableTour): PublishIssue[] {
   const sorted = [...tour.steps].sort((a, b) => a.stepOrder - b.stepOrder);
   for (const step of sorted) {
     const label = `Step ${step.stepOrder}`;
-    const pathErr = validatePathname(step.pageUrl);
+    const pathErr = validateStepPage(step.pageUrl);
     if (pathErr)
       issues.push({
         code: "INVALID_PAGE_URL",

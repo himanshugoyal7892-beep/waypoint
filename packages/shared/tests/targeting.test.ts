@@ -111,6 +111,12 @@ describe("frequency", () => {
       isTourEligible(r, v, history({ shows: 1, lastShownAt: ago(2), skippedAt: ago(2) }), NOW),
     ).toBe(true);
   });
+  it("every time: eligible even after finishing or many showings", () => {
+    const r = rules({ frequency: "ALWAYS" });
+    expect(
+      isTourEligible(r, v, history({ shows: 50, lastShownAt: NOW, completedAt: NOW }), NOW),
+    ).toBe(true);
+  });
   it("interval: waits N days between showings, up to the limit", () => {
     const r = rules({ frequency: "INTERVAL", intervalDays: 30 });
     expect(isTourEligible(r, v, history({ shows: 1, lastShownAt: ago(31) }), NOW)).toBe(true);

@@ -76,7 +76,7 @@ export async function getEligibleTours(projectId: string, path: string): Promise
       (t) =>
         t.steps.length > 0 &&
         (matchPathPattern(t.startUrl, here) ||
-          t.steps.some((s) => normalizePathname(s.pageUrl) === here)),
+          t.steps.some((s) => matchPathPattern(s.pageUrl, here))),
     )
     .map(({ waitSeconds, ...t }) => ({ ...t, waitMs: waitSeconds * 1000 }));
 }

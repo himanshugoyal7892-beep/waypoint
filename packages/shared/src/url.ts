@@ -64,6 +64,16 @@ export function validatePathPattern(input: string): string | null {
   return null;
 }
 
+/**
+ * Validates a step's page (TourStep.pageUrl): a concrete path, or a pattern with `*` so one step
+ * can sit on many pages, e.g. every product page `/en-ae_rme/p/*`. Returns an error or null.
+ */
+export function validateStepPage(input: string): string | null {
+  if (!input.includes("*")) return validatePathname(input);
+  const err = validatePathPattern(input);
+  return err ? err.replace("Start path", "Page path") : null;
+}
+
 function escapeRegExp(s: string): string {
   return s.replace(/[.+?^${}()|[\]\\]/g, "\\$&");
 }

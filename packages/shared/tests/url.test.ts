@@ -5,6 +5,7 @@ import {
   sanitizeTrackedUrl,
   validatePathname,
   validatePathPattern,
+  validateStepPage,
 } from "../src/url";
 
 describe("sanitizeTrackedUrl (origin + pathname only)", () => {
@@ -56,6 +57,15 @@ describe("validatePathname", () => {
     expect(validatePathname("/a b")).toMatch(/spaces/);
     expect(validatePathname("/a%zz")).toMatch(/escape/);
     expect(validatePathname("")).toMatch(/Enter a page path/);
+  });
+});
+
+describe("validateStepPage", () => {
+  it("accepts concrete paths and * patterns, rejects bad ones with step wording", () => {
+    expect(validateStepPage("/en-ae_rme/myaccount/quotes")).toBeNull();
+    expect(validateStepPage("/en-ae_rme/p/*")).toBeNull();
+    expect(validateStepPage("/p/**")).toMatch(/single \*/);
+    expect(validateStepPage("p/*")).toMatch(/^Page path/);
   });
 });
 
