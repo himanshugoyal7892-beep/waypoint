@@ -22,6 +22,7 @@ export interface TourRow extends TourWho {
   health: TourHealth | null;
   started30d: number;
   completed30d: number;
+  priority: number;
 }
 
 type SortKey = "name" | "health" | "steps" | "updatedAt" | "started";

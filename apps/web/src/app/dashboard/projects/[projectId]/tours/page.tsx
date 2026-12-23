@@ -109,6 +109,7 @@ export default async function ToursPage({
             intervalDays: t.intervalDays,
             device: t.device,
             audience: t.audience,
+            priority: t.priority,
           }))}
         />
       )}

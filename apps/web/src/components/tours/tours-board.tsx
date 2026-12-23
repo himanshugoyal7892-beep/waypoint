@@ -5,6 +5,7 @@ import {
   ExternalLink,
   LayoutGrid,
   List,
+  Map as MapIcon,
   Pencil,
   Route,
   Search,
@@ -17,10 +18,11 @@ import { TourStatusBadge } from "@/components/layout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { PagesMap } from "./pages-map";
 import { journeyOf, tryOnSiteUrl, whoLabels } from "./tour-labels";
 import { ToursTable, type TourRow } from "./tours-table";
 
-type View = "journeys" | "list";
+type View = "journeys" | "list" | "pages";
 const VIEW_KEY = "waypoint:tours-view";
 
 export function ToursBoard({
@@ -38,7 +40,7 @@ export function ToursBoard({
   React.useEffect(() => {
     try {
       const saved = localStorage.getItem(VIEW_KEY);
-      if (saved === "list" || saved === "journeys") setView(saved);
+      if (saved === "list" || saved === "journeys" || saved === "pages") setView(saved);
     } catch {
       /* storage can be unavailable */
     }
@@ -106,6 +108,7 @@ export function ToursBoard({
             [
               ["journeys", "Journeys", LayoutGrid],
               ["list", "List", List],
+              ["pages", "Pages", MapIcon],
             ] as const
           ).map(([v, label, Icon]) => (
             <button
@@ -126,7 +129,9 @@ export function ToursBoard({
         </div>
       </div>
 
-      {view === "list" ? (
+      {view === "pages" ? (
+        <PagesMap rows={filtered} base={base} />
+      ) : view === "list" ? (
         <ToursTable rows={filtered} base={base} sites={sites} />
       ) : filtered.length === 0 ? (
         <p className="rounded-xl border border-dashed border-border-strong bg-card/70 px-4 py-10 text-center text-sm text-muted-foreground">
