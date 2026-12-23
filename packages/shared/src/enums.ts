@@ -35,7 +35,7 @@ export const STEP_SCOPED_EVENTS: ReadonlySet<EventName> = new Set<EventName>([
 export const AUDIENCES = ["ALL", "NEW_USERS", "DORMANT_USERS", "EXISTING_USERS"] as const;
 export type Audience = (typeof AUDIENCES)[number];
 
-export const FREQUENCIES = ["ONCE", "UNTIL_COMPLETED", "INTERVAL"] as const;
+export const FREQUENCIES = ["ONCE", "UNTIL_COMPLETED", "INTERVAL", "ALWAYS"] as const;
 export type Frequency = (typeof FREQUENCIES)[number];
 
 export const LOGIN_STATES = ["ANY", "LOGGED_IN", "LOGGED_OUT"] as const;

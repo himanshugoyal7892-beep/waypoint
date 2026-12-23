@@ -33,6 +33,7 @@ enum Frequency {
   ONCE
   UNTIL_COMPLETED
   INTERVAL
+  ALWAYS
 }
 
 enum LoginState {

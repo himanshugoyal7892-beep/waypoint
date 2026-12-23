@@ -40,7 +40,10 @@ interface Active {
 }
 
 const currentPath = () => normalizePathname(location.pathname);
-const onThisPage = (pageUrl: string) => normalizePathname(pageUrl) === currentPath();
+/** A step's page can be a pattern (`/p/*`), so one step covers every matching page. */
+const onThisPage = (pageUrl: string) => matchPathPattern(pageUrl, currentPath());
+/** A pattern names no single page, so the script can't send the visitor there. */
+const canNavigateTo = (pageUrl: string) => !pageUrl.includes("*");
 
 /**
  * Runs tours: decides eligibility, shows steps, handles navigation across pages and SPA route
@@ -113,7 +116,7 @@ export class TourEngine {
           ? allowed.has(t.id) &&
             // "Once" tours also honour this browser's memory from before targeting existed.
             !(t.frequency === "ONCE" && this.deps.local.get(`seen:${t.id}`))
-          : !this.deps.local.get(`seen:${t.id}`),
+          : t.frequency === "ALWAYS" || !this.deps.local.get(`seen:${t.id}`),
       );
       if (eligible) {
         this.deps.session.set(
@@ -145,6 +148,10 @@ export class TourEngine {
         return false;
       }
       this.end();
+      if (!onThisPage(tour.steps[0]!.pageUrl) && !canNavigateTo(tour.steps[0]!.pageUrl)) {
+        this.deps.log?.(`tour ${tourId} starts on pages like ${tour.steps[0]!.pageUrl}; open one`);
+        return false;
+      }
       if (!onThisPage(tour.steps[0]!.pageUrl)) {
         this.track(tour, "tour_started");
         this.saveProgress(tour, 0);
@@ -277,7 +284,8 @@ export class TourEngine {
     this.saveProgress(a.tour, index);
     this.deps.analytics.flush(true);
     a.ui.hide();
-    this.deps.navigate(target.pageUrl);
+    // A pattern step (e.g. any product page) waits until the visitor opens a matching page.
+    if (canNavigateTo(target.pageUrl)) this.deps.navigate(target.pageUrl);
   }
 
   private skip() {

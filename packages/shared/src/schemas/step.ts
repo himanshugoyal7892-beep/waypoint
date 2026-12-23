@@ -1,14 +1,14 @@
 import { z } from "zod";
 import { PLACEMENTS } from "../enums";
 import { LIMITS } from "../limits";
-import { validatePathname } from "../url";
+import { validateStepPage } from "../url";
 import { multilineText, noControlChars, plainText, resourceId } from "./common";
 
 export const pathnameSchema = z
   .string({ required_error: "Page path is required." })
   .transform((s) => s.trim())
   .superRefine((v, ctx) => {
-    const err = validatePathname(v);
+    const err = validateStepPage(v);
     if (err) ctx.addIssue({ code: z.ZodIssueCode.custom, message: err });
   });
 
