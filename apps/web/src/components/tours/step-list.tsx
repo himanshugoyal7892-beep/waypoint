@@ -112,11 +112,11 @@ export function StepList({
                 >
                   {s.cssSelector}
                 </span>
-                <Badge variant="muted" className="capitalize">
-                  {s.placement === "AUTO" ? "auto place" : s.placement.toLowerCase()}
+                <Badge variant="muted">
+                  {s.placement === "AUTO" ? "Best fit" : `Tip ${s.placement.toLowerCase()}`}
                 </Badge>
-                {!s.allowSkip && <Badge variant="warning">no skip</Badge>}
-                {s.advanceOnClick && <Badge variant="info">goes on when clicked</Badge>}
+                {!s.allowSkip && <Badge variant="warning">No skip</Badge>}
+                {s.advanceOnClick && <Badge variant="info">Goes on when clicked</Badge>}
               </p>
             </div>
             <div className="flex shrink-0 items-center gap-0.5 opacity-70 transition-opacity group-hover:opacity-100 focus-within:opacity-100">

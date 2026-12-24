@@ -2,6 +2,7 @@ import "server-only";
 import { db } from "../db";
 import { ownProject, ownTour } from "../ownership";
 import { computeTourAnalytics, dayKeys, type EventCountRow } from "./compute";
+import { visitorLabel } from "./journey";
 
 export const RANGE_DAYS = [7, 30, 90] as const;
 export type RangeDays = (typeof RANGE_DAYS)[number];
@@ -64,7 +65,7 @@ export async function getProjectAnalytics(userId: string, projectId: string, day
     db.visitorProfile.findMany({
       where: { projectId },
       orderBy: { lastSeenAt: "desc" },
-      take: 20,
+      take: 10,
       select: {
         visitorKey: true,
         identified: true,
@@ -125,7 +126,8 @@ export async function getProjectAnalytics(userId: string, projectId: string, day
     tours: tourStats,
     recentVisitors: recent.map((r) => ({
       // Short, non-reversible label: the key is already a salted hash.
-      label: `Visitor ${r.visitorKey.slice(0, 6)}`,
+      key: r.visitorKey,
+      label: visitorLabel(r.visitorKey, r.identified),
       identified: r.identified,
       firstSeenAt: r.firstSeenAt.toISOString(),
       lastSeenAt: r.lastSeenAt.toISOString(),

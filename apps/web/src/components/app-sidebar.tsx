@@ -159,11 +159,24 @@ function NavContent({
                       <li>
                         <NavLink
                           href={`${base}/analytics`}
-                          active={pathname.startsWith(`${base}/analytics`)}
+                          active={
+                            pathname.startsWith(`${base}/analytics`) &&
+                            !pathname.startsWith(`${base}/analytics/visitors`)
+                          }
                           depth={1}
                           onNavigate={onNavigate}
                         >
                           Analytics
+                        </NavLink>
+                      </li>
+                      <li>
+                        <NavLink
+                          href={`${base}/analytics/visitors`}
+                          active={pathname.startsWith(`${base}/analytics/visitors`)}
+                          depth={1}
+                          onNavigate={onNavigate}
+                        >
+                          Visitors
                         </NavLink>
                       </li>
                       <li>

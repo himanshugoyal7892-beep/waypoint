@@ -19,7 +19,7 @@ import { useToast } from "@/components/toast";
 import { Button } from "@/components/ui/button";
 import { apiFetch } from "@/lib/api-client";
 import type { HealthResult as TourHealth } from "@/server/insights/health";
-import { cn } from "@/lib/utils";
+import { cn, timeAgo } from "@/lib/utils";
 import { tryOnSiteUrl, whoLabels, type TourWho } from "./tour-labels";
 
 export interface TourRow extends TourWho {
@@ -45,21 +45,6 @@ const BULK: Record<BulkAction, { label: string; done: string; from: TourRow["sta
 };
 
 type SortKey = "name" | "health" | "steps" | "updatedAt" | "started";
-
-const rel = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
-function ago(iso: string) {
-  const mins = Math.round((Date.parse(iso) - Date.now()) / 60000);
-  if (Math.abs(mins) < 60) return rel.format(mins, "minute");
-  const hours = Math.round(mins / 60);
-  if (Math.abs(hours) < 24) return rel.format(hours, "hour");
-  const days = Math.round(hours / 24);
-  if (Math.abs(days) < 30) return rel.format(days, "day");
-  return new Date(iso).toLocaleDateString("en", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
-}
 
 export function ToursTable({
   rows,
@@ -311,7 +296,7 @@ export function ToursTable({
                 <td className="px-4 py-3 text-right tabular-nums">{t.steps}</td>
                 <td className="px-4 py-3 text-xs whitespace-nowrap text-muted-foreground">
                   <time dateTime={t.updatedAt} title={new Date(t.updatedAt).toLocaleString()}>
-                    {ago(t.updatedAt)}
+                    {timeAgo(t.updatedAt)}
                   </time>
                 </td>
                 <td className="relative z-10 px-3 py-3">

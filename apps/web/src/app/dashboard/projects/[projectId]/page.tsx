@@ -79,7 +79,7 @@ export default async function ProjectOverviewPage({
           <StatCard
             label="Live tours"
             value={p.kpis.liveTours}
-            hint={`${p.tours.length} in total`}
+            hint={`of ${p.tours.length} ${p.tours.length === 1 ? "tour" : "tours"}`}
             icon={<Rocket />}
             tone="amber"
           />

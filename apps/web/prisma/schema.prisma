@@ -251,6 +251,9 @@ model AnalyticsEvent {
   stepId             String?   @db.VarChar(64)
   stepOrder          Int?
   anonymousVisitorId String    @db.VarChar(64)
+  /// The visitor's salted key (VisitorProfile.visitorKey) when the script sent one the project
+  /// issued. A hash only: never a raw user id.
+  visitorKey         String?   @db.Char(64)
   sessionId          String    @db.VarChar(64)
   eventName          EventName
   currentUrl         String    @db.VarChar(2048)
@@ -261,6 +264,8 @@ model AnalyticsEvent {
   @@unique([projectId, clientEventId])
   @@index([tourId, eventName, occurredAt])
   @@index([tourId, stepOrder, eventName])
+  @@index([projectId, visitorKey, occurredAt])
+  @@index([projectId, anonymousVisitorId, occurredAt])
 }
 
 /// One row per visitor per project. visitorKey is an HMAC-style SHA-256 of the project salt and

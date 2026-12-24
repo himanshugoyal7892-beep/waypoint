@@ -51,6 +51,18 @@ describe("toEventRows", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]?.stepId).toBe("s2");
   });
+  it("keeps a visitor key only when the project issued it", () => {
+    const K = "b".repeat(64);
+    const FORGED = "c".repeat(64);
+    const { rows } = toEventRows(
+      "p1",
+      [ev({ visitorKey: K }), ev({ visitorKey: FORGED }), ev()],
+      steps,
+      NOW,
+      new Set([K]),
+    );
+    expect(rows.map((r) => r.visitorKey)).toEqual([K, null, null]);
+  });
   it("copies only whitelisted fields", () => {
     const sneaky = { ...ev(), pageText: "secret" } as AnalyticsEventPayload;
     const { rows } = toEventRows("p1", [sneaky], steps, NOW);

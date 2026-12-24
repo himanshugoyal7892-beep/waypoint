@@ -7,13 +7,15 @@ export function clampOccurredAt(clientMs: number, now: Date): Date {
 
 /**
  * Turns a validated batch into rows. Drops events whose tour isn't in the project, or whose
- * stepId doesn't belong to that tour. Only whitelisted fields are copied.
+ * stepId doesn't belong to that tour. Only whitelisted fields are copied. A visitor key is kept
+ * only if the project issued it (`knownKeys`); it is a salted hash, never a raw user id.
  */
 export function toEventRows(
   projectId: string,
   events: readonly AnalyticsEventPayload[],
   stepsByTour: ReadonlyMap<string, ReadonlySet<string>>,
   now: Date,
+  knownKeys: ReadonlySet<string> = new Set(),
 ) {
   const rows = events.flatMap((e) => {
     const steps = stepsByTour.get(e.tourId);
@@ -28,6 +30,7 @@ export function toEventRows(
         stepId: e.stepId ?? null,
         stepOrder: e.stepOrder ?? null,
         anonymousVisitorId: e.anonymousVisitorId,
+        visitorKey: e.visitorKey && knownKeys.has(e.visitorKey) ? e.visitorKey : null,
         sessionId: e.sessionId,
         eventName: e.eventName,
         currentUrl: e.currentUrl,

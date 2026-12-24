@@ -2,15 +2,16 @@
 
 import {
   BarChart3,
+  Code2,
   CornerDownLeft,
   FolderKanban,
   Home,
   Map as MapIcon,
   Plus,
+  Route,
   Search,
   Settings,
-  Code2,
-  Route,
+  Users,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import * as React from "react";
@@ -151,6 +152,14 @@ export function CommandPalette({ projects }: { projects: { id: string; name: str
           group: "Go to",
           href: `${base}/analytics`,
           icon: <BarChart3 />,
+        },
+        {
+          id: `${p.id}-v`,
+          label: "Visitors and journeys",
+          hint: suffix,
+          group: "Go to",
+          href: `${base}/analytics/visitors`,
+          icon: <Users />,
         },
         {
           id: `${p.id}-i`,

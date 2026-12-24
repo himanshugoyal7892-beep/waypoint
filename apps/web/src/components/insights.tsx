@@ -286,10 +286,7 @@ export function ChecklistCard({
                 </span>
                 <span className="min-w-0">
                   <span
-                    className={cn(
-                      "block text-sm font-medium",
-                      it.done && "text-muted-foreground line-through decoration-border-strong",
-                    )}
+                    className={cn("block text-sm font-medium", it.done && "text-muted-foreground")}
                   >
                     {it.label}
                     <span className="sr-only">{it.done ? " (done)" : isNext ? " (next)" : ""}</span>

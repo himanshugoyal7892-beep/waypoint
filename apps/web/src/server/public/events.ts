@@ -19,7 +19,19 @@ export async function ingestEvents(
     select: { id: true, steps: { select: { id: true } } },
   });
   const stepsByTour = new Map(tours.map((t) => [t.id, new Set(t.steps.map((s) => s.id))]));
-  const { rows, dropped } = toEventRows(projectId, events, stepsByTour, now);
+  // Visitor keys are only accepted if this project issued them.
+  const sentKeys = [...new Set(events.flatMap((e) => (e.visitorKey ? [e.visitorKey] : [])))];
+  const knownKeys = new Set(
+    sentKeys.length
+      ? (
+          await db.visitorProfile.findMany({
+            where: { projectId, visitorKey: { in: sentKeys } },
+            select: { visitorKey: true },
+          })
+        ).map((p) => p.visitorKey)
+      : [],
+  );
+  const { rows, dropped } = toEventRows(projectId, events, stepsByTour, now, knownKeys);
 
   // Only events not already stored count towards history (retries must not double-count).
   const keyed = events.filter((e) => e.visitorKey && stepsByTour.has(e.tourId));
@@ -36,19 +48,17 @@ export async function ingestEvents(
   const result = rows.length
     ? await db.analyticsEvent.createMany({ data: rows, skipDuplicates: true })
     : { count: 0 };
-  if (fresh.length) await applyVisitorState(projectId, fresh, now);
+  if (fresh.length) await applyVisitorState(fresh, knownKeys, now);
   return { accepted: result.count, dropped };
 }
 
-async function applyVisitorState(projectId: string, events: AnalyticsEventPayload[], now: Date) {
+async function applyVisitorState(
+  events: AnalyticsEventPayload[],
+  valid: ReadonlySet<string>,
+  now: Date,
+) {
   const deltas = visitorStateDeltas(events, now);
   if (!deltas.length) return;
-  // Keys are only accepted if this project issued them.
-  const profiles = await db.visitorProfile.findMany({
-    where: { projectId, visitorKey: { in: [...new Set(deltas.map((d) => d.visitorKey))] } },
-    select: { visitorKey: true },
-  });
-  const valid = new Set(profiles.map((p) => p.visitorKey));
   for (const d of deltas) {
     if (!valid.has(d.visitorKey)) continue;
     const set = {

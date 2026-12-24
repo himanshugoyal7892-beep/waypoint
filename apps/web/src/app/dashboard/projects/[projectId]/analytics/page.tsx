@@ -4,7 +4,7 @@ import Link from "next/link";
 import { EmptyState, PageHeader, StatCard, TourStatusBadge } from "@/components/layout";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { loadOr404 } from "@/lib/page-data";
-import { cn, formatDate } from "@/lib/utils";
+import { cn, formatDate, timeAgo } from "@/lib/utils";
 import { RANGE_DAYS, getProjectAnalytics, parseRange } from "@/server/analytics/service";
 import { requirePageUser } from "@/server/auth";
 
@@ -25,15 +25,6 @@ const dayLabel = (day: string) =>
     timeZone: "UTC",
   });
 
-function ago(iso: string) {
-  const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
-  if (mins < 1) return "just now";
-  if (mins < 60) return `${mins} min ago`;
-  const hours = Math.round(mins / 60);
-  if (hours < 24) return `${hours} h ago`;
-  return formatDate(iso);
-}
-
 export default async function ProjectAnalyticsPage({
   params,
   searchParams,
@@ -48,12 +39,17 @@ export default async function ProjectAnalyticsPage({
   const base = `/dashboard/projects/${projectId}`;
   const peak = Math.max(1, ...a.series.map((d) => d.visits));
   const hasVisits = a.totals.visits > 0 || a.recentVisitors.length > 0;
+  // Live tours first, most started first; archived tours only if they ran in this period.
+  const STATUS_ORDER = { PUBLISHED: 0, DRAFT: 1, ARCHIVED: 2 } as const;
+  const tours = a.tours
+    .filter((t) => t.status !== "ARCHIVED" || t.started > 0)
+    .sort((x, y) => STATUS_ORDER[x.status] - STATUS_ORDER[y.status] || y.started - x.started);
 
   return (
     <>
       <PageHeader
         title="Analytics"
-        description={`Visits and tours for the last ${days} days, ${formatDate(a.range.from)} to ${formatDate(a.range.to)}`}
+        description={`Visits and tours for the last ${days} days, ${dayLabel(a.range.from.slice(0, 10))} to today`}
         breadcrumbs={[
           { href: base, label: "Project" },
           { href: `${base}/analytics`, label: "Analytics" },
@@ -161,7 +157,9 @@ export default async function ProjectAnalyticsPage({
                 </div>
                 <div className="mt-2 flex justify-between text-xs text-muted-foreground">
                   <span>{dayLabel(a.series[0]!.day)}</span>
-                  <span>Peak: {peak} visits</span>
+                  <span>
+                    Busiest day: {peak} {peak === 1 ? "visit" : "visits"}
+                  </span>
                   <span>Today</span>
                 </div>
               </CardContent>
@@ -177,7 +175,7 @@ export default async function ProjectAnalyticsPage({
             </CardDescription>
           </CardHeader>
           <CardContent>
-            {a.tours.length === 0 ? (
+            {tours.length === 0 ? (
               <p className="text-sm text-muted-foreground">No tours yet.</p>
             ) : (
               <div className="overflow-x-auto">
@@ -206,7 +204,7 @@ export default async function ProjectAnalyticsPage({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
-                    {a.tours.map((t) => (
+                    {tours.map((t) => (
                       <tr className="transition-colors hover:bg-muted/50" key={t.id}>
                         <td className="py-2.5 pr-3">
                           <Link
@@ -241,12 +239,20 @@ export default async function ProjectAnalyticsPage({
 
         {a.recentVisitors.length > 0 && (
           <Card>
-            <CardHeader>
-              <CardTitle>Recent visitors</CardTitle>
-              <CardDescription>
-                The 20 most recent. Waypoint never stores names, emails or user ids, so visitors are
-                shown by a short code.
-              </CardDescription>
+            <CardHeader className="flex-row items-start justify-between gap-4 space-y-0">
+              <div className="space-y-1.5">
+                <CardTitle>Recent visitors</CardTitle>
+                <CardDescription>
+                  Open a visitor to see their journey through your tours. Waypoint never stores
+                  names, emails or user ids, so visitors are shown by a short code.
+                </CardDescription>
+              </div>
+              <Link
+                href={`${base}/analytics/visitors`}
+                className="shrink-0 text-sm font-medium text-primary hover:underline"
+              >
+                All visitors and journeys
+              </Link>
             </CardHeader>
             <CardContent>
               <div className="overflow-x-auto">
@@ -273,12 +279,14 @@ export default async function ProjectAnalyticsPage({
                   </thead>
                   <tbody className="divide-y divide-border">
                     {a.recentVisitors.map((v) => (
-                      <tr
-                        className="transition-colors hover:bg-muted/50"
-                        key={v.label + v.lastSeenAt}
-                      >
+                      <tr className="transition-colors hover:bg-muted/50" key={v.key}>
                         <td className="py-2.5 pr-3">
-                          <span className="font-mono text-xs">{v.label}</span>
+                          <Link
+                            href={`${base}/analytics/visitors/${v.key}`}
+                            className="font-mono text-xs font-medium text-primary hover:underline"
+                          >
+                            {v.label}
+                          </Link>
                           <span
                             className={cn(
                               "ml-2 rounded-full px-2 py-0.5 text-xs",
@@ -290,7 +298,7 @@ export default async function ProjectAnalyticsPage({
                             {v.identified ? "Logged in" : "Anonymous"}
                           </span>
                         </td>
-                        <td className="py-2.5 pr-3">{ago(v.lastSeenAt)}</td>
+                        <td className="py-2.5 pr-3">{timeAgo(v.lastSeenAt)}</td>
                         <td className="py-2.5 pr-3 text-muted-foreground">
                           {formatDate(v.firstSeenAt)}
                         </td>
