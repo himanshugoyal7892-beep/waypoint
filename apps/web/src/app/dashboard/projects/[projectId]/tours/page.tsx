@@ -1,5 +1,5 @@
 import { TOUR_STATUSES, type TourStatus } from "@waypoint/shared";
-import { Plus } from "lucide-react";
+import { Globe, Plus } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { EmptyState, PageHeader, TabNav } from "@/components/layout";
@@ -56,6 +56,24 @@ export default async function ToursPage({
           </Button>
         }
       />
+      <p className="-mt-2 mb-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+        <Globe className="size-4" aria-hidden />
+        {project.tourOrigins.length ? (
+          <>
+            Tours show on{" "}
+            <span className="font-medium text-foreground">
+              {project.tourOrigins.map((o) => o.replace(/^https?:\/\//, "")).join(", ")}
+            </span>
+          </>
+        ) : (
+          <span className="font-medium text-foreground">
+            Tours are switched off on every website
+          </span>
+        )}
+        <Link href={`${base}/settings#tour-sites`} className="text-primary hover:underline">
+          Change
+        </Link>
+      </p>
       <TabNav
         label="Filter by status"
         current={status ?? "ALL"}
@@ -91,7 +109,7 @@ export default async function ToursPage({
       ) : (
         <ToursBoard
           base={base}
-          sites={liveOrigins(project.allowedOrigins)}
+          sites={liveOrigins(project.tourOrigins)}
           rows={tours.map((t) => ({
             id: t.id,
             name: t.name,

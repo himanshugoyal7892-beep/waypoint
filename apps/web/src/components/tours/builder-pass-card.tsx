@@ -1,6 +1,6 @@
 "use client";
 
-import { PRODUCT, type BuilderPassResponse } from "@waypoint/shared";
+import { PRODUCT, type BuilderPassResponse, type KeptBuilderSession } from "@waypoint/shared";
 import { ExternalLink, Loader2, MousePointerClick } from "lucide-react";
 import * as React from "react";
 import { CopyButton } from "@/components/common";
@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { ApiClientError, apiFetch } from "@/lib/api-client";
 import { formatDate } from "@/lib/utils";
 
@@ -23,6 +24,15 @@ function codeFromLaunchUrl(launchUrl: string): string {
   }
 }
 
+const host = (o: string) => o.replace(/^https?:\/\//, "");
+
+/**
+ * Opens the visual builder on the customer's site in one click: the site already loads the
+ * Waypoint script (e.g. through Google Tag Manager), which picks up the one-time pass from the
+ * link. "Keep it on" lets the builder stay signed in on that site, in that browser, for 30
+ * days, with a small Waypoint button to open it on any page. The code + bookmark way remains
+ * for pages that don't load the script.
+ */
 export function BuilderPassCard({
   projectId,
   projectKey,
@@ -36,40 +46,71 @@ export function BuilderPassCard({
 }) {
   const [targetUrl, setTargetUrl] = React.useState(defaultUrl);
   const [mode, setMode] = React.useState<"BUILD" | "PREVIEW">("BUILD");
+  const [keepOn, setKeepOn] = React.useState(true);
   const [pass, setPass] = React.useState<BuilderPassResponse | null>(null);
+  const [opened, setOpened] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [fieldError, setFieldError] = React.useState<string | undefined>();
   const [busy, setBusy] = React.useState(false);
+  const [kept, setKept] = React.useState<KeptBuilderSession[] | null>(null);
   const code = pass ? codeFromLaunchUrl(pass.launchUrl) : "";
 
-  async function generate(e: React.FormEvent) {
+  const loadKept = React.useCallback(async () => {
+    try {
+      const { builderSessions } = await apiFetch<{ builderSessions: KeptBuilderSession[] }>(
+        `/api/admin/v1/projects/${projectId}/builder-sessions`,
+      );
+      setKept(builderSessions);
+    } catch {
+      setKept([]);
+    }
+  }, [projectId]);
+
+  React.useEffect(() => {
+    void loadKept();
+    // A builder opened in another tab is redeemed there; refresh the list when we come back.
+    const onFocus = () => void loadKept();
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [loadKept]);
+
+  async function open(e: React.FormEvent) {
     e.preventDefault();
+    // Open the tab now, while the click still counts, so pop-up blockers allow it.
+    const tab = window.open("about:blank", "_blank");
     setBusy(true);
     setError(null);
     setFieldError(undefined);
+    setOpened(false);
     try {
       const { builderSession } = await apiFetch<{ builderSession: BuilderPassResponse }>(
         `/api/admin/v1/projects/${projectId}/builder-sessions`,
-        { method: "POST", body: { mode, tourId, targetUrl } },
+        { method: "POST", body: { mode, tourId, targetUrl, keepOn } },
       );
       setPass(builderSession);
+      if (tab) {
+        tab.opener = null;
+        tab.location.href = builderSession.launchUrl;
+        setOpened(true);
+      }
     } catch (err) {
+      tab?.close();
       if (err instanceof ApiClientError) {
         setError(err.message);
         setFieldError(err.fieldErrors().targetUrl);
-      } else setError("Couldn't create a builder code.");
+      } else setError("Couldn't open the builder.");
     } finally {
       setBusy(false);
     }
   }
 
-  async function revoke() {
-    if (!pass) return;
+  async function turnOff(id: string) {
     try {
-      await apiFetch(`/api/admin/v1/builder-sessions/${pass.id}`, { method: "DELETE" });
-      setPass(null);
+      await apiFetch(`/api/admin/v1/builder-sessions/${id}`, { method: "DELETE" });
+      if (pass?.id === id) setPass(null);
+      await loadKept();
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : "Couldn't revoke the code.");
+      setError(err instanceof ApiClientError ? err.message : "Couldn't switch the builder off.");
     }
   }
 
@@ -80,102 +121,131 @@ export function BuilderPassCard({
           <MousePointerClick className="size-4" aria-hidden /> Visual builder
         </CardTitle>
         <CardDescription>
-          Build steps by clicking elements on your website. You get a one-time builder code that
-          works for two hours on one website.
+          Build steps by clicking elements on your website. The builder opens on the page below,
+          already signed in.
         </CardDescription>
       </CardHeader>
-      <CardContent className="space-y-4">
-        <form
-          onSubmit={generate}
-          noValidate
-          className="grid gap-4 sm:grid-cols-[1fr_auto] sm:items-end"
-        >
-          <div className="sm:col-span-2">
-            <Field
-              id="builder-url"
-              label="Website page"
-              error={fieldError}
-              hint="Must be on one of the project's allowed origins."
-            >
-              <Input
-                {...controlProps("builder-url", fieldError, "hint")}
-                type="url"
-                value={targetUrl}
-                onChange={(e) => setTargetUrl(e.target.value)}
-                className="font-mono"
-              />
-            </Field>
-          </div>
-          <Field id="builder-mode" label="Access">
-            <Select
-              {...controlProps("builder-mode")}
-              value={mode}
-              onChange={(e) => setMode(e.target.value as "BUILD" | "PREVIEW")}
-            >
-              <option value="BUILD">Edit</option>
-              <option value="PREVIEW">Preview only</option>
-            </Select>
+      <CardContent className="space-y-5">
+        <form onSubmit={open} noValidate className="space-y-4">
+          <Field
+            id="builder-url"
+            label="Website page"
+            error={fieldError}
+            hint="Must be on one of the project's allowed websites."
+          >
+            <Input
+              {...controlProps("builder-url", fieldError, "hint")}
+              type="url"
+              value={targetUrl}
+              onChange={(e) => setTargetUrl(e.target.value)}
+              className="font-mono"
+            />
           </Field>
-          <Button type="submit" disabled={busy}>
-            {busy && <Loader2 className="animate-spin" aria-hidden />} Open visual builder
-          </Button>
+          <Switch
+            id="builder-keep-on"
+            checked={keepOn}
+            onCheckedChange={setKeepOn}
+            label="Keep the builder on in this browser"
+            hint="For 30 days, a small Waypoint button on the website opens the builder on any page, even after a reload. Only this browser sees it. You can switch it off here or in the builder."
+          />
+          <div className="grid gap-4 sm:grid-cols-[1fr_auto] sm:items-end">
+            <Field id="builder-mode" label="Access">
+              <Select
+                {...controlProps("builder-mode")}
+                value={mode}
+                onChange={(e) => setMode(e.target.value as "BUILD" | "PREVIEW")}
+              >
+                <option value="BUILD">Edit</option>
+                <option value="PREVIEW">Preview only</option>
+              </Select>
+            </Field>
+            <Button type="submit" disabled={busy}>
+              {busy ? (
+                <Loader2 className="animate-spin" aria-hidden />
+              ) : (
+                <ExternalLink aria-hidden />
+              )}
+              Open visual builder
+            </Button>
+          </div>
         </form>
         <FormError message={error} />
-        {pass && code && (
-          <div className="space-y-3 rounded-md border border-border bg-muted/40 p-4">
-            <div>
-              <p className="text-sm font-medium">Your builder code</p>
-              <div className="mt-1 flex flex-wrap items-center gap-2">
-                <code className="break-all rounded bg-background px-2 py-1 text-xs">{code}</code>
-                <CopyButton value={code} label="Copy code" />
-              </div>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Works once, expires {formatDate(pass.expiresAt)}. Anyone with it can edit this
-                project&apos;s tours until then, so don&apos;t share it.
-              </p>
-            </div>
-            <ol className="list-decimal space-y-1 pl-5 text-sm">
-              <li>
-                Open the website page above{" "}
-                <a
-                  href={targetUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-primary underline"
-                >
-                  (open <ExternalLink className="size-3" aria-hidden />)
-                </a>
-                .
-              </li>
-              <li>
-                Click your <strong>Waypoint builder</strong> bookmark. Don&apos;t have it?{" "}
-                <a
-                  href={`/sdk/preview.html?key=${encodeURIComponent(projectKey)}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-primary underline"
-                >
-                  Get the bookmarks
-                </a>
-                .
-              </li>
-              <li>Paste this code into the builder panel and click Connect.</li>
-            </ol>
-            <p className="text-xs text-muted-foreground">
-              If the install snippet is already on the website, you can skip the bookmark:{" "}
+
+        {pass && (
+          <div className="space-y-2 rounded-md border border-border bg-muted/40 p-4 text-sm">
+            <p className="font-medium">
+              {opened ? "The builder opened in a new tab." : "Your browser blocked the new tab."}{" "}
               <a
                 href={pass.launchUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-primary underline"
               >
-                open the builder directly
+                {opened ? "Open it again" : "Open the builder"}
               </a>
-              .
             </p>
-            <Button size="sm" variant="ghost" onClick={revoke}>
-              Revoke code
-            </Button>
+            <p className="text-muted-foreground">
+              {pass.keepOn
+                ? `It stays on in that browser until ${formatDate(pass.expiresAt)}.`
+                : `The link works once, until ${formatDate(pass.expiresAt)}.`}
+            </p>
+            {code && (
+              <details className="pt-1">
+                <summary className="cursor-pointer text-muted-foreground">
+                  Page doesn&apos;t load the Waypoint script? Use a builder code
+                </summary>
+                <div className="mt-2 space-y-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <code className="break-all rounded bg-background px-2 py-1 text-xs">
+                      {code}
+                    </code>
+                    <CopyButton value={code} label="Copy code" />
+                  </div>
+                  <ol className="list-decimal space-y-1 pl-5">
+                    <li>Open the website page.</li>
+                    <li>
+                      Click your <strong>Waypoint builder</strong> bookmark (
+                      <a
+                        href={`/sdk/preview.html?key=${encodeURIComponent(projectKey)}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-primary underline"
+                      >
+                        get it here
+                      </a>
+                      ).
+                    </li>
+                    <li>Paste the code and click Connect. It works once.</li>
+                  </ol>
+                </div>
+              </details>
+            )}
+          </div>
+        )}
+
+        {kept && kept.length > 0 && (
+          <div className="space-y-2">
+            <p className="text-sm font-medium">Builder is on in</p>
+            <ul className="divide-y divide-border rounded-md border border-border">
+              {kept.map((k) => (
+                <li key={k.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 p-3 text-sm">
+                  <span className="font-mono">{host(k.targetOrigin)}</span>
+                  <span className="text-muted-foreground">
+                    {k.mode === "PREVIEW" ? "Preview only · " : ""}
+                    {k.lastUsedAt ? `used ${formatDate(k.lastUsedAt)}` : "not used yet"} · until{" "}
+                    {formatDate(k.expiresAt)}
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="ml-auto"
+                    onClick={() => void turnOff(k.id)}
+                  >
+                    Turn off
+                  </Button>
+                </li>
+              ))}
+            </ul>
           </div>
         )}
       </CardContent>

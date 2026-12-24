@@ -56,8 +56,11 @@ export default async function TourPage({
 
   const projectHref = `/dashboard/projects/${projectId}`;
   const base = `${projectHref}/tours/${tour.id}`;
-  // Prefer a real website over local development origins for the builder.
-  const origins = tour.project.allowedOrigins;
+  // Open the builder and share links on a website where tours show (set in Settings), and
+  // prefer a real website over local development origins.
+  const origins = tour.project.tourOrigins.length
+    ? tour.project.tourOrigins
+    : tour.project.allowedOrigins;
   const firstOrigin = siteOrigin(origins);
   const startPath = tour.startUrl.includes("*") ? "/" : tour.startUrl;
   const linkPage = tour.steps[0]?.pageUrl ?? startPath;
@@ -70,7 +73,7 @@ export default async function TourPage({
   );
   const tries =
     tour.status === "PUBLISHED" && tryPage
-      ? liveOrigins(tour.project.allowedOrigins)
+      ? liveOrigins(tour.project.tourOrigins)
           .map((s) => ({ ...s, href: tryOnSiteUrl(s.origin, tryPage, tour.id) }))
           .filter((s): s is typeof s & { href: string } => s.href !== null)
           .sort((a, b) => Number(b.label.startsWith("UAT")) - Number(a.label.startsWith("UAT")))

@@ -16,6 +16,7 @@ export async function resolvePublicProject(publicKey: string, origin: string | n
     select: {
       id: true,
       allowedOrigins: true,
+      tourOrigins: true,
       identitySource: true,
       identityKey: true,
       identitySalt: true,

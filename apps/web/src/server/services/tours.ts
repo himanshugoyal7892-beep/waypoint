@@ -122,6 +122,7 @@ export async function getTour(userId: string, tourId: string) {
           id: true,
           name: true,
           allowedOrigins: true,
+          tourOrigins: true,
           publicKey: true,
           identitySource: true,
           themeColor: true,

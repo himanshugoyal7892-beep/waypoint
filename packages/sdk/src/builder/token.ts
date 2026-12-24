@@ -8,6 +8,8 @@ export interface StoredBuilderToken {
   expiresAt: string;
   mode: "BUILD" | "PREVIEW";
   tourId: string | null;
+  /** Kept in localStorage: the builder stays on in this browser, not just this tab. */
+  keepOn?: boolean;
 }
 
 const PASS = /wpb_[A-Za-z0-9_-]{43}/;
@@ -65,27 +67,41 @@ export function takeAiRequestFromUrl(): AiRequest | null {
   return req;
 }
 
-export function storedToken(session: KeyValueStore): StoredBuilderToken | null {
-  const t = readJson<StoredBuilderToken>(session, "builder");
-  if (!t || new Date(t.expiresAt).getTime() <= Date.now()) {
-    session.remove("builder");
-    return null;
+/** The builder token for this tab, or the one kept in this browser. */
+export function storedToken(
+  session: KeyValueStore,
+  local?: KeyValueStore,
+): StoredBuilderToken | null {
+  for (const store of local ? [session, local] : [session]) {
+    const t = readJson<StoredBuilderToken>(store, "builder");
+    if (t && new Date(t.expiresAt).getTime() > Date.now()) return t;
+    if (t) store.remove("builder");
   }
-  return t;
+  return null;
+}
+
+export function clearToken(session: KeyValueStore, local?: KeyValueStore): void {
+  session.remove("builder");
+  local?.remove("builder");
 }
 
 export async function redeemAndStore(
   apiBase: string,
   pass: string,
   session: KeyValueStore,
+  local?: KeyValueStore,
 ): Promise<StoredBuilderToken> {
   const r = await redeemPass(apiBase, pass);
+  const keepOn = r.keepOn === true && !!local;
   const stored: StoredBuilderToken = {
     token: r.accessToken,
     expiresAt: r.expiresAt,
     mode: r.mode,
     tourId: r.tourId,
+    keepOn,
   };
-  session.set("builder", JSON.stringify(stored));
+  // A new builder replaces any older one, in either place.
+  clearToken(session, local);
+  (keepOn ? local! : session).set("builder", JSON.stringify(stored));
   return stored;
 }

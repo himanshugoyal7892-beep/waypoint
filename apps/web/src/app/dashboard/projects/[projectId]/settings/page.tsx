@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { DeleteProjectButton } from "@/components/delete-buttons";
 import { ProjectForm } from "@/components/forms/project-form";
+import { TourSitesCard } from "@/components/project/tour-sites-card";
 import { PageHeader } from "@/components/layout";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { loadOr404 } from "@/lib/page-data";
@@ -60,6 +61,11 @@ export default async function ProjectSettingsPage({
           </CardContent>
         </Card>
         <div className="space-y-6">
+          <TourSitesCard
+            projectId={project.id}
+            allowedOrigins={project.allowedOrigins}
+            tourOrigins={project.tourOrigins}
+          />
           <Card>
             <CardHeader>
               <CardTitle>On this page</CardTitle>
@@ -69,6 +75,7 @@ export default async function ProjectSettingsPage({
                 {[
                   ["#name", "Name and website"],
                   ["#allowedOrigins", "Allowed websites"],
+                  ["#tour-sites", "Where tours show"],
                   ["#identity", "Recognise logged-in users"],
                   ["#display", "Tour display and brand colour"],
                 ].map(([href, label]) => (

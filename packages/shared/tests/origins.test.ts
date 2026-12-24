@@ -4,6 +4,7 @@ import {
   isOriginAllowed,
   normalizeOrigin,
   normalizeOriginList,
+  resolveTourOrigins,
 } from "../src/origins";
 
 describe("normalizeOrigin", () => {
@@ -64,5 +65,50 @@ describe("normalizeOriginList / explainInvalidOrigin", () => {
     expect(explainInvalidOrigin("shop.example.com")).toMatch(/Include the scheme/);
     expect(explainInvalidOrigin("https://a.com/path")).toMatch(/Remove the path/);
     expect(explainInvalidOrigin("http://a.com")).toMatch(/only allowed for localhost/);
+  });
+});
+
+describe("resolveTourOrigins (where tours show)", () => {
+  const UAT = "https://uat-interstellar.redingtonmea.com";
+  const LIVE = "https://www.redingtonpartner.com";
+  const DEV = "http://localhost:5173";
+  const current = { allowedOrigins: [DEV, LIVE, UAT], tourOrigins: [DEV, LIVE, UAT] };
+
+  it("switches tours to UAT only, kept in allowed-origin order", () => {
+    expect(resolveTourOrigins(current, { tourOrigins: [UAT] })).toEqual({
+      ok: true,
+      tourOrigins: [UAT],
+    });
+    expect(resolveTourOrigins(current, { tourOrigins: [UAT, LIVE] })).toEqual({
+      ok: true,
+      tourOrigins: [LIVE, UAT],
+    });
+  });
+  it("allows switching tours off everywhere", () => {
+    expect(resolveTourOrigins(current, { tourOrigins: [] })).toEqual({ ok: true, tourOrigins: [] });
+  });
+  it("refuses websites that aren't allowed", () => {
+    expect(resolveTourOrigins(current, { tourOrigins: ["https://evil.example"] })).toEqual({
+      ok: false,
+      notAllowed: ["https://evil.example"],
+    });
+  });
+  it("drops removed websites and turns tours on for newly added ones", () => {
+    const uatOnly = { allowedOrigins: [DEV, LIVE, UAT], tourOrigins: [UAT] };
+    const NEW = "https://staging.example.com";
+    expect(resolveTourOrigins(uatOnly, { allowedOrigins: [LIVE, UAT, NEW] })).toEqual({
+      ok: true,
+      tourOrigins: [UAT, NEW],
+    });
+    expect(resolveTourOrigins(uatOnly, { allowedOrigins: [LIVE, DEV] })).toEqual({
+      ok: true,
+      tourOrigins: [],
+    });
+  });
+  it("checks an explicit list against the new allowed origins in the same update", () => {
+    expect(resolveTourOrigins(current, { allowedOrigins: [UAT], tourOrigins: [LIVE] })).toEqual({
+      ok: false,
+      notAllowed: [LIVE],
+    });
   });
 });

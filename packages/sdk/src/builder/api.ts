@@ -129,6 +129,10 @@ export class BuilderClient {
       expiresAt: string;
     }>("GET", "/session");
   }
+  /** Switches this builder off (revokes the token). */
+  revoke() {
+    return this.call<void>("DELETE", "/session");
+  }
   renameTour(id: string, name: string) {
     return this.call<{ tour: BuilderTour }>("PATCH", `/tours/${encodeURIComponent(id)}`, { name });
   }

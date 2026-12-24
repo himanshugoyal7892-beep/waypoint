@@ -79,3 +79,27 @@ export function normalizeOriginList(inputs: readonly string[]): string[] {
   }
   return out;
 }
+
+/**
+ * Websites where tours start after a project update. Tours only start on allowed origins, so:
+ * - an explicit `tourOrigins` must be a subset of the (new) allowed origins;
+ * - otherwise removed origins drop out, and newly added origins start with tours on
+ *   (that's what adding a website to a project used to mean).
+ * Returns the list in allowed-origin order, or the origins that aren't allowed.
+ */
+export function resolveTourOrigins(
+  current: { allowedOrigins: readonly string[]; tourOrigins: readonly string[] },
+  input: { allowedOrigins?: readonly string[]; tourOrigins?: readonly string[] },
+): { ok: true; tourOrigins: string[] } | { ok: false; notAllowed: string[] } {
+  const allowed = input.allowedOrigins ?? current.allowedOrigins;
+  if (input.tourOrigins) {
+    const notAllowed = input.tourOrigins.filter((o) => !allowed.includes(o));
+    if (notAllowed.length) return { ok: false, notAllowed };
+    return { ok: true, tourOrigins: allowed.filter((o) => input.tourOrigins!.includes(o)) };
+  }
+  const added = allowed.filter((o) => !current.allowedOrigins.includes(o));
+  return {
+    ok: true,
+    tourOrigins: allowed.filter((o) => current.tourOrigins.includes(o) || added.includes(o)),
+  };
+}

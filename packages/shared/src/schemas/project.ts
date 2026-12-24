@@ -77,6 +77,8 @@ export type IdentityInput = z.infer<typeof identitySchema>;
 export const updateProjectSchema = createProjectSchema
   .partial()
   .extend({
+    /** Websites where tours start; each must also be an allowed origin. */
+    tourOrigins: allowedOriginsSchema.optional(),
     identitySource: z.enum(IDENTITY_SOURCES).optional(),
     identityKey: z.union([z.string(), z.null()]).optional(),
     maxAutoToursPerVisit: z

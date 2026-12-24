@@ -14,7 +14,12 @@ try {
   const init = window.__ptourBuilderInit;
   if (init && !window.__ptourBuilderActive) {
     window.__ptourBuilderActive = true;
-    void new BuilderApp(init.apiBase, safeStore("session"), init.tourId ?? null).start();
+    void new BuilderApp(
+      init.apiBase,
+      safeStore("session"),
+      init.tourId ?? null,
+      safeStore("local"),
+    ).start();
   }
 } catch (err) {
   window.__ptourBuilderActive = false;

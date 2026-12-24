@@ -120,11 +120,24 @@ export interface BuilderPassResponse {
   mode: BuilderMode;
   launchUrl: string;
   expiresAt: string;
+  keepOn: boolean;
+}
+
+/** A builder that stays on in one browser (dashboard list, so it can be switched off). */
+export interface KeptBuilderSession {
+  id: string;
+  targetOrigin: string;
+  mode: BuilderMode;
+  createdAt: string;
+  lastUsedAt: string | null;
+  expiresAt: string;
 }
 
 export interface BuilderRedeemResponse {
   accessToken: string;
   expiresAt: string;
+  /** Store the token so the builder stays on in this browser (not just this tab). */
+  keepOn: boolean;
   mode: BuilderMode;
   tourId: string | null;
   project: { id: string; name: string; publicKey: string };

@@ -20,7 +20,9 @@ import { Picker } from "./picker";
 import { scanPage } from "./scan";
 import { generateSelector, matchSummary, type SelectorQuality } from "./selector";
 import { BUILDER_STYLES } from "./styles";
+import { BUILDER_CLOSED_EVENT, BUILDER_OPEN_KEY } from "../builder-launch";
 import {
+  clearToken,
   extractPass,
   redeemAndStore,
   storedToken,
@@ -104,6 +106,8 @@ export class BuilderApp {
     private readonly apiBase: string,
     private readonly session: KeyValueStore,
     private readonly preferTourId: string | null = null,
+    /** Where a builder kept on in this browser stores its token (localStorage). */
+    private readonly local?: KeyValueStore,
   ) {
     this.host = h("div", { "data-ptour-builder": "" });
     this.root = this.host.attachShadow({ mode: "open" });
@@ -171,12 +175,15 @@ export class BuilderApp {
     const aiRequest = takeAiRequestFromUrl();
     try {
       const fromUrl = takePassFromUrl();
-      if (fromUrl) await redeemAndStore(this.apiBase, fromUrl, this.session);
+      if (fromUrl) await redeemAndStore(this.apiBase, fromUrl, this.session, this.local);
     } catch (err) {
       return this.lock(this.errorText(err));
     }
-    const token = storedToken(this.session);
+    const token = storedToken(this.session, this.local);
     if (!token) return this.lock();
+    this.keptUntil = token.keepOn ? token.expiresAt : null;
+    // Reopen the panel after a reload or a full page change in this tab.
+    this.session.set(BUILDER_OPEN_KEY, "1");
     this.client = new BuilderClient(this.apiBase, token.token);
     this.readOnly = token.mode !== "BUILD";
     await this.loadSession(token.tourId ?? this.preferTourId);
@@ -194,6 +201,7 @@ export class BuilderApp {
   }
 
   destroy() {
+    this.session.remove(BUILDER_OPEN_KEY);
     this.stopPreview?.();
     this.picker.stop();
     window.removeEventListener("scroll", this.reposition, true);
@@ -202,7 +210,20 @@ export class BuilderApp {
     this.release();
     this.host.remove();
     window.__ptourBuilderActive = false;
+    window.dispatchEvent(new Event(BUILDER_CLOSED_EVENT));
   }
+
+  /** "Turn off in this browser": revoke the kept token and close. */
+  private async turnOff() {
+    try {
+      await this.client?.revoke();
+    } catch {
+      /* already invalid: removing it here is enough */
+    }
+    clearToken(this.session, this.local);
+    this.destroy();
+  }
+  private keptUntil: string | null = null;
 
   // ---------------------------------------------------------------- data
 
@@ -238,8 +259,12 @@ export class BuilderApp {
       err instanceof BuilderApiError &&
       (err.code === "BUILDER_PASS_INVALID" || err.status === 401)
     ) {
-      this.session.remove("builder");
-      return this.lock("Your builder code has expired. Get a new one from the dashboard.");
+      clearToken(this.session, this.local);
+      this.session.remove(BUILDER_OPEN_KEY);
+      this.keptUntil = null;
+      return this.lock(
+        "This builder has expired or was switched off. Open it again from the dashboard.",
+      );
     }
     this.say(this.errorText(err), true);
   }
@@ -329,7 +354,7 @@ export class BuilderApp {
         );
       this.say("Connecting…");
       try {
-        await redeemAndStore(this.apiBase, pass, this.session);
+        await redeemAndStore(this.apiBase, pass, this.session, this.local);
         await this.start();
       } catch (err) {
         this.say(this.errorText(err), true);
@@ -362,6 +387,23 @@ export class BuilderApp {
 
   private renderHome(): Node[] {
     const nodes: Node[] = [];
+    if (this.keptUntil)
+      nodes.push(
+        h(
+          "div",
+          { className: "row note" },
+          h(
+            "span",
+            { className: "grow" },
+            `On in this browser until ${new Date(this.keptUntil).toLocaleDateString()}.`,
+          ),
+          h(
+            "button",
+            { className: "btn small", type: "button", onclick: () => void this.turnOff() },
+            "Turn off",
+          ),
+        ),
+      );
     if (this.readOnly)
       nodes.push(
         h(

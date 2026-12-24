@@ -1,8 +1,13 @@
 import "server-only";
 import { Prisma } from "@prisma/client";
-import type { CreateProjectInput, UpdateProjectInput } from "@waypoint/shared";
+import {
+  resolveTourOrigins,
+  type CreateProjectInput,
+  type UpdateProjectInput,
+} from "@waypoint/shared";
 import { generatePublicKey } from "../crypto";
 import { db } from "../db";
+import { ApiError } from "../http/errors";
 import { ownProject } from "../ownership";
 
 export const projectSelect = {
@@ -10,6 +15,7 @@ export const projectSelect = {
   name: true,
   domain: true,
   allowedOrigins: true,
+  tourOrigins: true,
   publicKey: true,
   identitySource: true,
   identityKey: true,
@@ -41,7 +47,13 @@ export async function createProject(userId: string, input: CreateProjectInput) {
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
       return await db.project.create({
-        data: { ...input, publicKey: generatePublicKey(), createdById: userId },
+        data: {
+          ...input,
+          // New projects show tours on every website they allow.
+          tourOrigins: input.allowedOrigins,
+          publicKey: generatePublicKey(),
+          createdById: userId,
+        },
         select: projectSelect,
       });
     } catch (err) {
@@ -77,7 +89,23 @@ export async function getProject(userId: string, projectId: string) {
 
 export async function updateProject(userId: string, projectId: string, input: UpdateProjectInput) {
   await ownProject(userId, projectId);
-  return db.project.update({ where: { id: projectId }, data: input, select: projectSelect });
+  const data: Prisma.ProjectUpdateInput = { ...input };
+  if (input.allowedOrigins !== undefined || input.tourOrigins !== undefined) {
+    const current = await db.project.findUniqueOrThrow({
+      where: { id: projectId },
+      select: { allowedOrigins: true, tourOrigins: true },
+    });
+    const r = resolveTourOrigins(current, input);
+    if (!r.ok)
+      throw new ApiError(422, "VALIDATION_ERROR", "Tours can only show on allowed websites.", [
+        {
+          path: "tourOrigins",
+          message: `Add ${r.notAllowed.join(", ")} to the allowed origins first.`,
+        },
+      ]);
+    data.tourOrigins = r.tourOrigins;
+  }
+  return db.project.update({ where: { id: projectId }, data, select: projectSelect });
 }
 
 export async function deleteProject(userId: string, projectId: string) {

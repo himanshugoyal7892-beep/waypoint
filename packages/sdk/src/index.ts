@@ -2,6 +2,12 @@ import { PRODUCT } from "@waypoint/shared/product-config";
 import { pushToDataLayer } from "./analytics/data-layer";
 import { EventQueue } from "./analytics/queue";
 import { fetchTours } from "./api";
+import {
+  BUILDER_CLOSED_EVENT,
+  BUILDER_OPEN_KEY,
+  hasLiveToken,
+  showLauncher,
+} from "./builder-launch";
 import { readConfig } from "./config";
 import { sessionId, visitorId } from "./ids";
 import { TourEngine } from "./runtime/engine";
@@ -11,7 +17,7 @@ import { navigateTo } from "./navigate";
 import { TourUI } from "./ui/tooltip";
 import { VisitClient } from "./visits";
 
-export const VERSION = "0.5.0";
+export const VERSION = "0.6.0";
 
 declare global {
   interface Window {
@@ -58,18 +64,38 @@ export function boot(): void {
   const log = config.debug ? (m: string) => console.warn(`[${PRODUCT.name}] ${m}`) : undefined;
 
   const params = new URLSearchParams(location.search);
+  const local = safeStore("local");
+  const session = safeStore("session");
   const wantsBuilder =
     params.has(PRODUCT.sdk.builderQueryParam) ||
     params.has(PRODUCT.sdk.previewQueryParam) ||
     window.ProductTourConfig?.builder === true;
-  if (wantsBuilder) {
-    // Builder mode: visitor tours don't run; the builder bundle is loaded on demand.
+  // The builder was open in this tab before the reload / page change: open it again.
+  const reopenBuilder =
+    session.get(BUILDER_OPEN_KEY) === "1" && (hasLiveToken(session) || hasLiveToken(local));
+  if (!reopenBuilder) session.remove(BUILDER_OPEN_KEY);
+
+  const openBuilder = () => {
+    session.set(BUILDER_OPEN_KEY, "1");
     loadBuilder(config.apiBase, config.projectKey, params.get(PRODUCT.sdk.previewQueryParam));
+  };
+  // When the builder is kept on in this browser, closing the panel brings back the launcher.
+  const launcherAfterClose = (beforeOpen?: () => void) =>
+    window.addEventListener(BUILDER_CLOSED_EVENT, () => {
+      if (hasLiveToken(local))
+        showLauncher(() => {
+          beforeOpen?.();
+          openBuilder();
+        });
+    });
+
+  if (wantsBuilder || reopenBuilder) {
+    // Builder mode: visitor tours don't run; the builder bundle is loaded on demand.
+    launcherAfterClose();
+    openBuilder();
     return;
   }
 
-  const local = safeStore("local");
-  const session = safeStore("session");
   let maxAuto: number | null = null;
   const visits = new VisitClient(config.apiBase, config.projectKey, local, session);
   const analytics = new EventQueue(
@@ -117,7 +143,18 @@ export function boot(): void {
     }
   }
 
-  const stopWatching = watchUrl(() => void engine.evaluate());
+  // No visitor tours under the builder (opened from the launcher on this page).
+  const stopWatching = watchUrl(() => {
+    if (!window.__ptourBuilderActive) void engine.evaluate();
+  });
+  if (hasLiveToken(local)) {
+    const beforeOpen = () => engine.stop();
+    launcherAfterClose(beforeOpen);
+    showLauncher(() => {
+      beforeOpen();
+      openBuilder();
+    });
+  }
 
   window.ProductTour = {
     version: VERSION,

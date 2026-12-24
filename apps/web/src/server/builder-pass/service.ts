@@ -5,6 +5,7 @@ import {
   type BuilderPassResponse,
   type BuilderRedeemResponse,
   type CreateBuilderPassInput,
+  type KeptBuilderSession,
 } from "@waypoint/shared";
 import { db } from "../db";
 import { env } from "../env";
@@ -26,6 +27,7 @@ const recordSelect = {
   tourId: true,
   mode: true,
   targetOrigin: true,
+  keepOn: true,
   createdById: true,
   expiresAt: true,
   redeemedAt: true,
@@ -90,13 +92,14 @@ export async function createBuilderPass(
       ],
     );
 
-  const { id, pass, expiresAt } = await issuePass(prismaPassStore, {
+  const { id, pass, expiresAt, keepOn } = await issuePass(prismaPassStore, {
     projectId,
     tourId: input.tourId ?? null,
     mode: input.mode,
     targetOrigin,
     createdById: userId,
     ttlMinutes: env().BUILDER_PASS_TTL_MINUTES,
+    keepOn: input.keepOn,
     now: new Date(),
   });
   const launchUrl = buildLaunchUrl(input.targetUrl, {
@@ -108,7 +111,46 @@ export async function createBuilderPass(
     previewParam: PRODUCT.sdk.previewQueryParam,
     hashParam: PRODUCT.sdk.builderPassHashParam,
   });
-  return { id, mode: input.mode, launchUrl, expiresAt: expiresAt.toISOString() };
+  return { id, mode: input.mode, launchUrl, expiresAt: expiresAt.toISOString(), keepOn };
+}
+
+/** Builders that stay on in a browser and are still active, newest first. */
+export async function listKeptBuilderSessions(
+  userId: string,
+  projectId: string,
+): Promise<KeptBuilderSession[]> {
+  await ownProject(userId, projectId);
+  const rows = await db.builderSession.findMany({
+    where: {
+      projectId,
+      keepOn: true,
+      revokedAt: null,
+      redeemedAt: { not: null },
+      expiresAt: { gt: new Date() },
+    },
+    orderBy: { createdAt: "desc" },
+    take: 20,
+    select: {
+      id: true,
+      targetOrigin: true,
+      mode: true,
+      createdAt: true,
+      lastUsedAt: true,
+      expiresAt: true,
+    },
+  });
+  return rows.map((r) => ({
+    ...r,
+    createdAt: r.createdAt.toISOString(),
+    lastUsedAt: r.lastUsedAt?.toISOString() ?? null,
+    expiresAt: r.expiresAt.toISOString(),
+  }));
+}
+
+/** The builder switches itself off from the site ("Turn off in this browser"). */
+export async function revokeOwnBuilderSession(token: string | null, origin: string | null) {
+  const rec = await authenticateBuilder(token, origin);
+  await db.builderSession.update({ where: { id: rec.id }, data: { revokedAt: new Date() } });
 }
 
 export async function revokeBuilderSession(userId: string, sessionId: string) {
@@ -143,6 +185,7 @@ export async function redeemBuilderPass(
     return {
       accessToken,
       expiresAt: session.expiresAt.toISOString(),
+      keepOn: session.keepOn,
       mode: session.mode,
       tourId: session.tourId,
       project,

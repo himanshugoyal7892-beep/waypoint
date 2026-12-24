@@ -12,6 +12,8 @@ export const createBuilderPassSchema = z
       .trim()
       .max(LIMITS.url)
       .url("Enter a full URL, e.g. http://localhost:5173/"),
+    /** Keep the builder signed in on that website, in that browser, for up to 30 days. */
+    keepOn: z.boolean().default(false),
   })
   .refine((v) => v.mode !== "PREVIEW" || Boolean(v.tourId), {
     message: "Preview needs a tour.",

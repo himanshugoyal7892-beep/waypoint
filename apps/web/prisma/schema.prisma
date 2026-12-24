@@ -120,6 +120,9 @@ model Project {
   name           String   @db.VarChar(100)
   domain         String   @db.VarChar(253)
   allowedOrigins String[]
+  /// Websites where tours start (a subset of allowedOrigins). The builder and preview work on
+  /// every allowed origin; visitor tours only on these.
+  tourOrigins    String[] @default([])
   publicKey      String   @unique @db.VarChar(40)
   /// Where the SDK reads the logged-in user's id on the customer site (no code change needed).
   identitySource IdentitySource @default(NONE)
@@ -224,6 +227,8 @@ model BuilderSession {
   tourId          String?
   tour            Tour?       @relation(fields: [tourId], references: [id], onDelete: Cascade)
   targetOrigin    String      @db.VarChar(300)
+  /// "Keep the builder on in this browser": the site stores the access token for up to 30 days.
+  keepOn          Boolean     @default(false)
   createdById     String
   createdBy       User        @relation(fields: [createdById], references: [id], onDelete: Cascade)
   expiresAt       DateTime

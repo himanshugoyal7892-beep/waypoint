@@ -89,6 +89,36 @@ describe("issuePass", () => {
     expect(JSON.stringify(rows)).not.toContain(pass);
     expect(expiresAt.getTime() - T0.getTime()).toBe(120 * 60_000);
   });
+
+  it("keeps the builder on for 30 days when asked, and records it", async () => {
+    const { store, rows } = memoryStore();
+    const r = await issuePass(store, {
+      projectId: "p1",
+      tourId: "t1",
+      mode: "BUILD",
+      targetOrigin: ORIGIN,
+      createdById: "u1",
+      ttlMinutes: 120,
+      keepOn: true,
+      now: T0,
+    });
+    expect(r.keepOn).toBe(true);
+    expect(rows[0]?.keepOn).toBe(true);
+    expect(r.expiresAt.getTime() - T0.getTime()).toBe(30 * 24 * 60 * 60_000);
+    // Still single-use and bound to its website.
+    expect(await rejection(redeemPass(store, r.pass, "https://other.example", minutes(1)))).toBe(
+      "origin_mismatch",
+    );
+    await redeemPass(store, r.pass, ORIGIN, minutes(1));
+    expect(await rejection(redeemPass(store, r.pass, ORIGIN, minutes(2)))).toBe("used");
+  });
+
+  it("is a two-hour, one-tab builder by default", async () => {
+    const { store, rows } = memoryStore();
+    const r = await issue(store, 120);
+    expect(r.keepOn).toBe(false);
+    expect(rows[0]?.keepOn).toBe(false);
+  });
 });
 
 describe("builder pass expiry", () => {

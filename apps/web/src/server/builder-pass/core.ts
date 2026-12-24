@@ -22,6 +22,8 @@ export interface BuilderSessionRecord {
   tourId: string | null;
   mode: BuilderModeValue;
   targetOrigin: string;
+  /** Stays on in one browser for up to KEEP_ON_DAYS instead of one tab for MAX_TTL_MINUTES. */
+  keepOn: boolean;
   /** The dashboard user who created the pass; builder edits act as this user. */
   createdById: string;
   expiresAt: Date;
@@ -36,6 +38,7 @@ export interface BuilderPassStore {
     tourId: string | null;
     mode: BuilderModeValue;
     targetOrigin: string;
+    keepOn: boolean;
     createdById: string;
     expiresAt: Date;
   }): Promise<{ id: string }>;
@@ -63,6 +66,8 @@ export class BuilderPassError extends Error {
 }
 
 export const MAX_TTL_MINUTES = 120;
+/** "Keep the builder on in this browser" lasts this long, unless switched off sooner. */
+export const KEEP_ON_DAYS = 30;
 
 export function passStatus(
   rec: BuilderSessionRecord,
@@ -83,10 +88,14 @@ export async function issuePass(
     targetOrigin: string;
     createdById: string;
     ttlMinutes: number;
+    keepOn?: boolean;
     now: Date;
   },
 ) {
-  const ttl = Math.min(Math.max(1, input.ttlMinutes), MAX_TTL_MINUTES);
+  const keepOn = input.keepOn === true;
+  const ttl = keepOn
+    ? KEEP_ON_DAYS * 24 * 60
+    : Math.min(Math.max(1, input.ttlMinutes), MAX_TTL_MINUTES);
   const pass = generateBuilderPass();
   const expiresAt = new Date(input.now.getTime() + ttl * 60_000);
   const { id } = await store.create({
@@ -95,10 +104,11 @@ export async function issuePass(
     tourId: input.tourId,
     mode: input.mode,
     targetOrigin: input.targetOrigin,
+    keepOn,
     createdById: input.createdById,
     expiresAt,
   });
-  return { id, pass, expiresAt };
+  return { id, pass, expiresAt, keepOn };
 }
 
 export async function redeemPass(

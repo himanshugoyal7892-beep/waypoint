@@ -1,6 +1,10 @@
 import { LIMITS, redeemBuilderPassSchema } from "@waypoint/shared";
 import type { NextRequest } from "next/server";
-import { authenticateBuilder, redeemBuilderPass } from "@/server/builder-pass/service";
+import {
+  authenticateBuilder,
+  redeemBuilderPass,
+  revokeOwnBuilderSession,
+} from "@/server/builder-pass/service";
 import { isKnownOrigin } from "@/server/public/known-origin";
 import { db } from "@/server/db";
 import { readBeaconBody } from "@/server/http/body";
@@ -60,6 +64,19 @@ export async function GET(req: NextRequest) {
       },
       { headers: cors },
     );
+  } catch (err) {
+    return toErrorResponse(err, cors);
+  }
+}
+
+/** DELETE /api/builder/v1/session: "Turn off in this browser" (revokes this token). */
+export async function DELETE(req: NextRequest) {
+  const origin = req.headers.get("origin");
+  const cors = corsHeaders(origin, true, BUILDER_CORS);
+  try {
+    await enforceRateLimit("builder", req, "session", cors);
+    await revokeOwnBuilderSession(bearerToken(req.headers.get("authorization")), origin);
+    return noContent(cors);
   } catch (err) {
     return toErrorResponse(err, cors);
   }

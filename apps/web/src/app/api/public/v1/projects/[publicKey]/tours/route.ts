@@ -1,5 +1,6 @@
 import {
   PUBLIC_KEY_PATTERN,
+  isOriginAllowed,
   publicToursQuerySchema,
   type PublicToursResponse,
 } from "@waypoint/shared";
@@ -29,7 +30,11 @@ export async function GET(req: NextRequest, ctx: Ctx) {
     const project = await resolvePublicProject(publicKey, origin);
     cors = corsHeaders(origin, true, PUBLIC_TOURS_CORS);
     const body: PublicToursResponse = {
-      tours: await getEligibleTours(project.id, path),
+      // Tours only start on the websites switched on under "Where tours show". Other allowed
+      // websites (e.g. production while testing on UAT) get none.
+      tours: isOriginAllowed(origin, project.tourOrigins)
+        ? await getEligibleTours(project.id, path)
+        : [],
       identity: publicIdentity(project),
       settings: {
         maxAutoToursPerVisit: project.maxAutoToursPerVisit,
