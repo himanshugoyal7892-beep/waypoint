@@ -83,6 +83,15 @@
   color-scheme: dark;
 }
 
+/* The background drawing and its glow, swapped by the extra themes below. */
+:root {
+  --ground-image: url("/brand/contours.svg");
+  --ground-glow: rgb(74 68 214 / 0.14);
+}
+.dark {
+  --ground-glow: rgb(138 133 255 / 0.16);
+}
+
 @layer base {
   html {
     color-scheme: light;
@@ -116,8 +125,8 @@
   background-color: var(--color-canvas);
   background-image:
     linear-gradient(to bottom, transparent 0, var(--color-canvas) 520px),
-    radial-gradient(1100px 420px at 75% -80px, rgb(74 68 214 / 0.14), transparent 70%),
-    url("/brand/contours.svg");
+    radial-gradient(1100px 420px at 75% -80px, var(--ground-glow), transparent 70%),
+    var(--ground-image);
   background-repeat: no-repeat;
   background-size:
     100% 100%,
@@ -133,8 +142,12 @@
 .contour-ink {
   background-color: var(--color-ink);
   background-image:
-    radial-gradient(900px 500px at 20% 0%, rgb(74 68 214 / 0.55), transparent 70%),
-    url("/brand/contours.svg");
+    radial-gradient(
+      900px 500px at 20% 0%,
+      color-mix(in srgb, var(--color-primary) 55%, transparent),
+      transparent 70%
+    ),
+    var(--ground-image);
   background-repeat: no-repeat;
   background-size:
     100% 100%,
@@ -152,8 +165,12 @@
 .dark .contour-ground {
   background-image:
     linear-gradient(to bottom, transparent 0, var(--color-canvas) 520px),
-    radial-gradient(1100px 420px at 75% -80px, rgb(138 133 255 / 0.16), transparent 70%),
-    linear-gradient(rgb(13 15 36 / 0.82), rgb(13 15 36 / 0.82)), url("/brand/contours.svg");
+    radial-gradient(1100px 420px at 75% -80px, var(--ground-glow), transparent 70%),
+    linear-gradient(
+      color-mix(in srgb, var(--color-canvas) 82%, transparent),
+      color-mix(in srgb, var(--color-canvas) 82%, transparent)
+    ),
+    var(--ground-image);
   background-size:
     100% 100%,
     100% 100%,
@@ -235,4 +252,215 @@
     animation: none;
     box-shadow: 0 0 0 2px var(--color-primary);
   }
+}
+
+/*
+ * Extra dashboard themes. Each one swaps the route colour, the sidebar ink, the ground, the pin
+ * and the background drawing; status colours stay the same so meaning never changes.
+ * Chosen per browser (data-palette on <html>, set by /theme-init.js and the theme picker).
+ */
+html[data-palette="lagoon"]:not(.dark) {
+  --color-foreground: #0f2a30;
+  --color-card-foreground: #0f2a30;
+  --color-canvas: #f2f8f8;
+  --color-muted: #e6f1f2;
+  --color-muted-foreground: #4d6a70;
+  --color-border: #d7e7e9;
+  --color-border-strong: #b5d3d7;
+  --color-primary: #0e7c86;
+  --color-primary-soft: #dff3f3;
+  --color-ink: #0b2a33;
+  --color-ink-muted: #9cc3c8;
+  --color-pin: #ff8a5b;
+  --color-pin-foreground: #0b2a33;
+  --color-ring: #0e7c86;
+  --color-chart-track: #d7e7e9;
+  --ground-image: url("/brand/lagoon.svg");
+  --ground-glow: rgb(14 124 134 / 0.14);
+}
+html.dark[data-palette="lagoon"] {
+  --color-background: #0b2226;
+  --color-foreground: #e3f4f5;
+  --color-card: #0e272c;
+  --color-card-foreground: #e3f4f5;
+  --color-canvas: #071a1e;
+  --color-muted: #13333a;
+  --color-muted-foreground: #9ec4c8;
+  --color-border: #1d454c;
+  --color-border-strong: #2b5f67;
+  --color-primary: #4fd1c5;
+  --color-primary-foreground: #071a1e;
+  --color-primary-soft: #0f3b3e;
+  --color-ink: #041114;
+  --color-ink-muted: #7fb3b8;
+  --color-pin: #ff9b70;
+  --color-pin-foreground: #071a1e;
+  --color-ring: #4fd1c5;
+  --color-chart-track: #1d454c;
+  --ground-image: url("/brand/lagoon.svg");
+  --ground-glow: rgb(14 124 134 / 0.18);
+}
+html[data-palette="aurora"]:not(.dark) {
+  --color-foreground: #22143a;
+  --color-card-foreground: #22143a;
+  --color-canvas: #f8f4fc;
+  --color-muted: #f0e8f8;
+  --color-muted-foreground: #685985;
+  --color-border: #e5daf2;
+  --color-border-strong: #d1bdea;
+  --color-primary: #9b3fd6;
+  --color-primary-soft: #f3e8fc;
+  --color-ink: #24103a;
+  --color-ink-muted: #c4a9e0;
+  --color-pin: #22c3e6;
+  --color-pin-foreground: #24103a;
+  --color-ring: #9b3fd6;
+  --color-chart-track: #e5daf2;
+  --ground-image: url("/brand/aurora.svg");
+  --ground-glow: rgb(155 63 214 / 0.14);
+}
+html.dark[data-palette="aurora"] {
+  --color-background: #1a0f2e;
+  --color-foreground: #efe6fb;
+  --color-card: #1f1336;
+  --color-card-foreground: #efe6fb;
+  --color-canvas: #130a22;
+  --color-muted: #2a1a47;
+  --color-muted-foreground: #b9a6d6;
+  --color-border: #382659;
+  --color-border-strong: #4f3780;
+  --color-primary: #c48bff;
+  --color-primary-foreground: #130a22;
+  --color-primary-soft: #3a1f5c;
+  --color-ink: #0c0617;
+  --color-ink-muted: #b199d6;
+  --color-pin: #4fd8f0;
+  --color-pin-foreground: #130a22;
+  --color-ring: #c48bff;
+  --color-chart-track: #382659;
+  --ground-image: url("/brand/aurora.svg");
+  --ground-glow: rgb(155 63 214 / 0.18);
+}
+html[data-palette="fern"]:not(.dark) {
+  --color-foreground: #14261a;
+  --color-card-foreground: #14261a;
+  --color-canvas: #f4f8f2;
+  --color-muted: #e9f1e6;
+  --color-muted-foreground: #53705a;
+  --color-border: #dae7d6;
+  --color-border-strong: #bbd2b4;
+  --color-primary: #2f7a3e;
+  --color-primary-soft: #e4f3e5;
+  --color-ink: #10261a;
+  --color-ink-muted: #a3c4ab;
+  --color-pin: #e8b931;
+  --color-pin-foreground: #10261a;
+  --color-ring: #2f7a3e;
+  --color-chart-track: #dae7d6;
+  --ground-image: url("/brand/fern.svg");
+  --ground-glow: rgb(47 122 62 / 0.14);
+}
+html.dark[data-palette="fern"] {
+  --color-background: #0f1f13;
+  --color-foreground: #e5f2e7;
+  --color-card: #132618;
+  --color-card-foreground: #e5f2e7;
+  --color-canvas: #0a160d;
+  --color-muted: #1a3320;
+  --color-muted-foreground: #a2c2a8;
+  --color-border: #24432b;
+  --color-border-strong: #33603d;
+  --color-primary: #6fcf7f;
+  --color-primary-foreground: #0a160d;
+  --color-primary-soft: #173a1f;
+  --color-ink: #050d07;
+  --color-ink-muted: #8fb998;
+  --color-pin: #f0c64a;
+  --color-pin-foreground: #0a160d;
+  --color-ring: #6fcf7f;
+  --color-chart-track: #24432b;
+  --ground-image: url("/brand/fern.svg");
+  --ground-glow: rgb(47 122 62 / 0.18);
+}
+html[data-palette="mocha"]:not(.dark) {
+  --color-foreground: #2b1e18;
+  --color-card-foreground: #2b1e18;
+  --color-canvas: #faf6f2;
+  --color-muted: #f2eae4;
+  --color-muted-foreground: #72605a;
+  --color-border: #e8dcd3;
+  --color-border-strong: #d6c3b5;
+  --color-primary: #8a5a44;
+  --color-primary-soft: #f5eae4;
+  --color-ink: #2b1d17;
+  --color-ink-muted: #cdb3a5;
+  --color-pin: #3f8f8a;
+  --color-pin-foreground: #ffffff;
+  --color-ring: #8a5a44;
+  --color-chart-track: #e8dcd3;
+  --ground-image: url("/brand/mocha.svg");
+  --ground-glow: rgb(138 90 68 / 0.14);
+}
+html.dark[data-palette="mocha"] {
+  --color-background: #1c1511;
+  --color-foreground: #f4ebe5;
+  --color-card: #221a15;
+  --color-card-foreground: #f4ebe5;
+  --color-canvas: #15100d;
+  --color-muted: #2d221c;
+  --color-muted-foreground: #c4b0a4;
+  --color-border: #3d2f27;
+  --color-border-strong: #574337;
+  --color-primary: #d9a688;
+  --color-primary-foreground: #15100d;
+  --color-primary-soft: #3d2a20;
+  --color-ink: #0c0806;
+  --color-ink-muted: #bfa596;
+  --color-pin: #6cc2bb;
+  --color-pin-foreground: #15100d;
+  --color-ring: #d9a688;
+  --color-chart-track: #3d2f27;
+  --ground-image: url("/brand/mocha.svg");
+  --ground-glow: rgb(138 90 68 / 0.18);
+}
+html[data-palette="graphite"]:not(.dark) {
+  --color-foreground: #16181d;
+  --color-card-foreground: #16181d;
+  --color-canvas: #f5f6f8;
+  --color-muted: #eef0f3;
+  --color-muted-foreground: #5a616e;
+  --color-border: #e0e3e9;
+  --color-border-strong: #c7ccd6;
+  --color-primary: #2b59c3;
+  --color-primary-soft: #e7edfb;
+  --color-ink: #16181d;
+  --color-ink-muted: #a3a9b7;
+  --color-pin: #f97316;
+  --color-pin-foreground: #16181d;
+  --color-ring: #2b59c3;
+  --color-chart-track: #e0e3e9;
+  --ground-image: url("/brand/graphite.svg");
+  --ground-glow: rgb(43 89 195 / 0.14);
+}
+html.dark[data-palette="graphite"] {
+  --color-background: #121317;
+  --color-foreground: #e8eaee;
+  --color-card: #16181d;
+  --color-card-foreground: #e8eaee;
+  --color-canvas: #0c0d10;
+  --color-muted: #1e2127;
+  --color-muted-foreground: #a4aab6;
+  --color-border: #2a2e36;
+  --color-border-strong: #3b414d;
+  --color-primary: #7aa2ff;
+  --color-primary-foreground: #0c0d10;
+  --color-primary-soft: #1c2846;
+  --color-ink: #08090b;
+  --color-ink-muted: #8f96a5;
+  --color-pin: #fb923c;
+  --color-pin-foreground: #0c0d10;
+  --color-ring: #7aa2ff;
+  --color-chart-track: #2a2e36;
+  --ground-image: url("/brand/graphite.svg");
+  --ground-glow: rgb(43 89 195 / 0.18);
 }
