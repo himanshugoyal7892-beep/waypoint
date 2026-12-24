@@ -16,3 +16,4 @@ export * from "./schemas/events";
 export * from "./schemas/ai";
 export * from "./targeting";
 export * from "./tip-theme";
+export * from "./growth";

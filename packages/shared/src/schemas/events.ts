@@ -41,6 +41,10 @@ export const analyticsEventSchema = z
       .optional(),
     /** Hashed visitor key returned by the visits endpoint (not personal data). */
     visitorKey: z.string().regex(VISITOR_KEY_PATTERN).optional(),
+    /** A/B test variant the visitor saw. */
+    variant: z.enum(["A", "B"]).optional(),
+    /** feedback_given: 1 = helpful, -1 = not helpful. */
+    value: z.union([z.literal(1), z.literal(-1)]).optional(),
   })
   .strict()
   .superRefine((e, ctx) => {
@@ -49,6 +53,12 @@ export const analyticsEventSchema = z
         code: z.ZodIssueCode.custom,
         path: ["stepId"],
         message: `${e.eventName} requires stepId and stepOrder.`,
+      });
+    if ((e.value !== undefined) !== (e.eventName === "feedback_given"))
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["value"],
+        message: "value is required on feedback_given and only allowed there.",
       });
     if (e.errorCode && e.eventName !== "element_not_found" && e.eventName !== "tour_error")
       ctx.addIssue({
@@ -66,6 +76,26 @@ export const analyticsBatchSchema = z
   })
   .strict();
 export type AnalyticsBatchInput = z.infer<typeof analyticsBatchSchema>;
+
+/** Goals reached on the site: only the data layer event's name, never its data. */
+export const goalEventSchema = z
+  .object({
+    clientEventId: opaqueId("clientEventId"),
+    name: z.string().regex(/^[A-Za-z][\w.-]{0,63}$/, "Invalid goal name."),
+    anonymousVisitorId: opaqueId("anonymousVisitorId"),
+    sessionId: opaqueId("sessionId"),
+    visitorKey: z.string().regex(VISITOR_KEY_PATTERN).optional(),
+    timestamp: z.number().int().positive(),
+  })
+  .strict();
+export type GoalEventInput = z.infer<typeof goalEventSchema>;
+
+export const goalBatchSchema = z
+  .object({
+    projectKey: publicKeySchema,
+    goals: z.array(goalEventSchema).min(1).max(LIMITS.eventsPerBatch),
+  })
+  .strict();
 
 export const publicToursQuerySchema = z.object({
   path: z

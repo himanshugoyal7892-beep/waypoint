@@ -64,6 +64,9 @@ describe("tour schemas", () => {
         device: "ANY",
         priority: 0,
         waitSeconds: 5,
+        kind: "TOUR",
+        abTest: false,
+        askFeedback: false,
       },
     );
   });

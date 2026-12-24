@@ -4,6 +4,7 @@ import {
   DEVICE_TARGETS,
   FREQUENCIES,
   LOGIN_STATES,
+  TOUR_KINDS,
   TOUR_STATUSES,
   TRIGGER_TYPES,
 } from "../enums";
@@ -88,6 +89,13 @@ export const targetingFields = {
   waitSeconds: intInRange("Wait time", 1, TARGETING_LIMITS.waitSeconds),
 };
 
+/** What the tour shows and the extras it runs (A/B test, feedback question). */
+export const experienceFields = {
+  kind: z.enum(TOUR_KINDS, { errorMap: () => ({ message: "Choose a type." }) }),
+  abTest: z.boolean(),
+  askFeedback: z.boolean(),
+};
+
 export const DEFAULT_TARGETING: TourRules = {
   audience: "ALL",
   audienceDays: null,
@@ -116,6 +124,9 @@ export const createTourSchema = z
     device: targetingFields.device.default("ANY"),
     priority: targetingFields.priority.default(0),
     waitSeconds: targetingFields.waitSeconds.default(5),
+    kind: experienceFields.kind.default("TOUR"),
+    abTest: experienceFields.abTest.default(false),
+    askFeedback: experienceFields.askFeedback.default(false),
   })
   .superRefine((v, ctx) => {
     for (const i of targetingIssues(v))
@@ -124,7 +135,7 @@ export const createTourSchema = z
 export type CreateTourInput = z.infer<typeof createTourSchema>;
 
 export const updateTourSchema = z
-  .object({ ...tourFields, ...targetingFields })
+  .object({ ...tourFields, ...targetingFields, ...experienceFields })
   .partial()
   .refine((v) => Object.keys(v).length > 0, "Provide at least one field to update.");
 export type UpdateTourInput = z.infer<typeof updateTourSchema>;

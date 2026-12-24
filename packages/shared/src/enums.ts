@@ -21,6 +21,7 @@ export const EVENT_NAMES = [
   "tour_completed",
   "element_not_found",
   "tour_error",
+  "feedback_given",
 ] as const;
 export type EventName = (typeof EVENT_NAMES)[number];
 
@@ -42,6 +43,9 @@ export const LOGIN_STATES = ["ANY", "LOGGED_IN", "LOGGED_OUT"] as const;
 export type LoginState = (typeof LOGIN_STATES)[number];
 
 export const DEVICE_TARGETS = ["ANY", "DESKTOP", "MOBILE"] as const;
+/** A step-by-step tour, a banner at the top of the page, or one pulsing hotspot. */
+export const TOUR_KINDS = ["TOUR", "BANNER", "HOTSPOT"] as const;
+export type TourKind = (typeof TOUR_KINDS)[number];
 export type DeviceTarget = (typeof DEVICE_TARGETS)[number];
 
 /** Viewport width at which a page counts as desktop (most sites switch header layout here). */

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { PLACEMENTS } from "../enums";
+import { DEVICE_TARGETS, PLACEMENTS } from "../enums";
 import { LIMITS } from "../limits";
 import { validateStepPage } from "../url";
 import { multilineText, noControlChars, plainText, resourceId } from "./common";
@@ -30,6 +30,19 @@ const stepFields = {
   backButtonLabel: buttonLabel("Back button label"),
   allowSkip: z.boolean({ invalid_type_error: "Allow skip must be true or false." }),
   advanceOnClick: z.boolean({ invalid_type_error: "Advance on click must be true or false." }),
+  device: z.enum(DEVICE_TARGETS, { errorMap: () => ({ message: "Choose a device." }) }),
+  titleB: plainText(LIMITS.stepTitle, "B title"),
+  descriptionB: multilineText(LIMITS.stepDescription, "B description"),
+  titleAr: plainText(LIMITS.stepTitle, "Arabic title"),
+  descriptionAr: multilineText(LIMITS.stepDescription, "Arabic description"),
+  linkUrl: z
+    .string()
+    .trim()
+    .max(LIMITS.url)
+    .refine(
+      (v) => v === "" || v.startsWith("/") || /^https:\/\/[^\s]+$/.test(v),
+      "Use a page path like /en-ae_rme/deals or a full https:// link.",
+    ),
 };
 
 const titleOrDescription = (v: { title?: string; description?: string }) =>
@@ -46,6 +59,12 @@ export const createStepSchema = z
     backButtonLabel: stepFields.backButtonLabel.default("Back"),
     allowSkip: stepFields.allowSkip.default(true),
     advanceOnClick: stepFields.advanceOnClick.default(false),
+    device: stepFields.device.default("ANY"),
+    titleB: stepFields.titleB.default(""),
+    descriptionB: stepFields.descriptionB.default(""),
+    titleAr: stepFields.titleAr.default(""),
+    descriptionAr: stepFields.descriptionAr.default(""),
+    linkUrl: stepFields.linkUrl.default(""),
   })
   .refine(titleOrDescription, { message: "Add a title or a description.", path: ["title"] });
 export type CreateStepInput = z.infer<typeof createStepSchema>;

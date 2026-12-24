@@ -11,7 +11,8 @@
     "./limits": "./src/limits.ts",
     "./enums": "./src/enums.ts",
     "./publish-rules": "./src/publish-rules.ts",
-    "./tip-theme": "./src/tip-theme.ts"
+    "./tip-theme": "./src/tip-theme.ts",
+    "./growth": "./src/growth.ts"
   },
   "scripts": {
     "lint": "eslint .",

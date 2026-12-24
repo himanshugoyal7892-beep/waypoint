@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { IDENTITY_SOURCES, TIP_CORNERS, TIP_FONTS, TIP_PROGRESS, TIP_STYLES } from "../enums";
 import { LIMITS } from "../limits";
+import { GOAL_EVENT_PATTERN, explainWebhookUrl } from "../growth";
 import { explainInvalidOrigin, normalizeOrigin } from "../origins";
 import { requiredPlainText } from "./common";
 
@@ -101,6 +102,55 @@ export const updateProjectSchema = createProjectSchema
     tipProgress: z.enum(TIP_PROGRESS).optional(),
     tipFont: z.enum(TIP_FONTS).optional(),
     tipBackdrop: z.boolean().optional(),
+    /** End time per tour website ("<origin>": ISO time, or null to keep it on). */
+    tourOriginsUntil: z
+      .record(z.string(), z.union([z.string().datetime({ offset: true }), z.null()]))
+      .refine((r) => Object.keys(r).length <= LIMITS.allowedOriginsMax, "Too many websites.")
+      .transform((r) =>
+        Object.fromEntries(
+          Object.entries(r).flatMap(([k, v]) => {
+            const o = normalizeOrigin(k);
+            return o && v ? [[o, new Date(v).toISOString()]] : [];
+          }),
+        ),
+      )
+      .optional(),
+    alertWebhookUrl: z
+      .union([z.string(), z.null()])
+      .transform((v, ctx) => {
+        const s = (v ?? "").trim();
+        if (!s) return null;
+        const problem = s.length > 500 ? "The address is too long." : explainWebhookUrl(s);
+        if (problem) {
+          ctx.addIssue({ code: z.ZodIssueCode.custom, message: problem });
+          return z.NEVER;
+        }
+        return s;
+      })
+      .optional(),
+    helpButton: z.boolean().optional(),
+    ga4Forward: z.boolean().optional(),
+    requireApproval: z.boolean().optional(),
+    goalEvents: z
+      .array(
+        z.string().trim().regex(GOAL_EVENT_PATTERN, "Use the event's name, such as add_to_quote."),
+      )
+      .max(10, "At most 10 goals.")
+      .transform((l) => [...new Set(l)])
+      .optional(),
+    checklistTitle: z
+      .union([z.string(), z.null()])
+      .transform((v) => (v ?? "").trim().slice(0, 60) || null)
+      .optional(),
+    checklistItems: z
+      .array(
+        z.object({
+          label: z.string().trim().min(1, "Give each item a label.").max(80),
+          goal: z.string().trim().regex(GOAL_EVENT_PATTERN, "Pick a goal event."),
+        }),
+      )
+      .max(8, "At most 8 checklist items.")
+      .optional(),
     themeColor: z
       .union([z.string(), z.null()])
       .transform((v, ctx) => {

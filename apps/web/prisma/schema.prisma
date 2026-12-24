@@ -87,6 +87,19 @@ enum Placement {
   AUTO
 }
 
+/// What a "tour" shows: a step-by-step tour, a banner at the top of the page, or a single
+/// pulsing hotspot on one element.
+enum TourKind {
+  TOUR
+  BANNER
+  HOTSPOT
+}
+
+enum MemberRole {
+  EDITOR
+  VIEWER
+}
+
 enum BuilderMode {
   BUILD
   PREVIEW
@@ -101,6 +114,7 @@ enum EventName {
   tour_completed
   element_not_found
   tour_error
+  feedback_given
 }
 
 model User {
@@ -116,100 +130,139 @@ model User {
 }
 
 model Project {
-  id             String   @id @default(cuid())
-  name           String   @db.VarChar(100)
-  domain         String   @db.VarChar(253)
-  allowedOrigins String[]
+  id                   String         @id @default(cuid())
+  name                 String         @db.VarChar(100)
+  domain               String         @db.VarChar(253)
+  allowedOrigins       String[]
   /// Websites where tours start (a subset of allowedOrigins). The builder and preview work on
   /// every allowed origin; visitor tours only on these.
-  tourOrigins    String[] @default([])
-  publicKey      String   @unique @db.VarChar(40)
+  tourOrigins          String[]       @default([])
+  publicKey            String         @unique @db.VarChar(40)
   /// Where the SDK reads the logged-in user's id on the customer site (no code change needed).
-  identitySource IdentitySource @default(NONE)
-  identityKey    String?        @db.VarChar(100)
+  identitySource       IdentitySource @default(NONE)
+  identityKey          String?        @db.VarChar(100)
   /// Per-project salt for hashing user and visitor ids. Raw user ids are never stored.
-  identitySalt   String         @default(dbgenerated("replace((gen_random_uuid())::text, '-'::text, ''::text)")) @db.VarChar(64)
+  identitySalt         String         @default(dbgenerated("replace((gen_random_uuid())::text, '-'::text, ''::text)")) @db.VarChar(64)
   /// At most this many automatic tours per visitor per visit (null = no limit).
   maxAutoToursPerVisit Int?
   /// Brand colour for tour buttons and highlight, "#RRGGBB" (null = Waypoint default).
-  themeColor           String? @db.VarChar(7)
+  themeColor           String?        @db.VarChar(7)
   /// How tour tips look on the customer's site.
-  tipStyle             TipStyle    @default(LIGHT)
-  tipCorners           TipCorners  @default(ROUNDED)
-  tipProgress          TipProgress @default(COUNTER)
-  tipFont              TipFont     @default(SYSTEM)
+  tipStyle             TipStyle       @default(LIGHT)
+  tipCorners           TipCorners     @default(ROUNDED)
+  tipProgress          TipProgress    @default(COUNTER)
+  tipFont              TipFont        @default(SYSTEM)
   /// Dim the rest of the page around the highlighted element.
-  tipBackdrop          Boolean     @default(true)
-  createdById    String
-  createdBy      User     @relation(fields: [createdById], references: [id], onDelete: Cascade)
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  tipBackdrop          Boolean        @default(true)
+  /// Optional end time per tour website: { "<origin>": "<ISO time>" }. Tours stop there after it.
+  tourOriginsUntil     Json           @default("{}")
+  /// Slack / Teams / any https webhook told when a tour's step keeps failing.
+  alertWebhookUrl      String?        @db.VarChar(500)
+  /// A "?" button on the site listing the tours for the current page.
+  helpButton           Boolean        @default(false)
+  /// Data layer event names that count as goals (e.g. add_to_quote, purchase).
+  goalEvents           String[]       @default([])
+  /// Onboarding checklist shown to logged-in visitors: [{ "label": "...", "goal": "<event>" }].
+  checklistItems       Json           @default("[]")
+  checklistTitle       String?        @db.VarChar(60)
+  /// Also send tour moments to GA4 with gtag(), when the site has it.
+  ga4Forward           Boolean        @default(false)
+  /// Tours need another member's approval before they can be published.
+  requireApproval      Boolean        @default(false)
+  createdById          String
+  createdBy            User           @relation(fields: [createdById], references: [id], onDelete: Cascade)
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
 
   tours           Tour[]
   events          AnalyticsEvent[]
   builderSessions BuilderSession[]
   visitors        VisitorProfile[]
   dailyStats      ProjectDailyStat[]
+  alerts          TourAlert[]
+  goals           GoalEvent[]
+  members         ProjectMember[]
 
   @@index([createdById])
   @@index([allowedOrigins], type: Gin)
 }
 
 model Tour {
-  id          String      @id @default(cuid())
-  projectId   String
-  project     Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  name        String      @db.VarChar(120)
-  description String?     @db.VarChar(500)
-  status      TourStatus  @default(DRAFT)
-  startUrl    String      @db.VarChar(2048)
-  triggerType TriggerType @default(AUTO)
+  id                  String       @id @default(cuid())
+  projectId           String
+  project             Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  name                String       @db.VarChar(120)
+  description         String?      @db.VarChar(500)
+  status              TourStatus   @default(DRAFT)
+  startUrl            String       @db.VarChar(2048)
+  triggerType         TriggerType  @default(AUTO)
   /// Targeting, applied to automatic tours. Dates are whole UTC days.
-  audience       Audience  @default(ALL)
-  audienceDays   Int?
-  audienceBefore DateTime? @db.Date
-  frequency      Frequency @default(ONCE)
-  maxShows       Int?
-  intervalDays   Int?
-  startsAt       DateTime? @db.Date
-  endsAt         DateTime? @db.Date
-  loginState     LoginState   @default(ANY)
-  device         DeviceTarget @default(ANY)
+  audience            Audience     @default(ALL)
+  audienceDays        Int?
+  audienceBefore      DateTime?    @db.Date
+  frequency           Frequency    @default(ONCE)
+  maxShows            Int?
+  intervalDays        Int?
+  startsAt            DateTime?    @db.Date
+  endsAt              DateTime?    @db.Date
+  loginState          LoginState   @default(ANY)
+  device              DeviceTarget @default(ANY)
   /// Higher wins when several automatic tours could start on the same page.
-  priority       Int          @default(0)
+  priority            Int          @default(0)
   /// How long to wait for each step's element to appear (slow pages, late menus).
-  waitSeconds    Int          @default(5)
-  version     Int         @default(1)
-  createdAt   DateTime    @default(now())
-  updatedAt   DateTime    @updatedAt
-  publishedAt DateTime?
-  archivedAt  DateTime?
+  waitSeconds         Int          @default(5)
+  kind                TourKind     @default(TOUR)
+  /// Split visitors 50/50 between the steps' main text and their "B" text.
+  abTest              Boolean      @default(false)
+  /// Ask "Was this helpful?" on the last step.
+  askFeedback         Boolean      @default(false)
+  reviewRequestedAt   DateTime?
+  reviewRequestedById String?
+  approvedAt          DateTime?
+  approvedById        String?
+  version             Int          @default(1)
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
+  publishedAt         DateTime?
+  archivedAt          DateTime?
 
   steps           TourStep[]
   events          AnalyticsEvent[]
   builderSessions BuilderSession[]
   visitorStates   TourVisitorState[]
+  alerts          TourAlert[]
+  versions        TourVersion[]
 
   @@index([projectId, status])
 }
 
 model TourStep {
-  id              String    @id @default(cuid())
+  id              String       @id @default(cuid())
   tourId          String
-  tour            Tour      @relation(fields: [tourId], references: [id], onDelete: Cascade)
+  tour            Tour         @relation(fields: [tourId], references: [id], onDelete: Cascade)
   stepOrder       Int
-  title           String    @default("") @db.VarChar(120)
-  description     String    @default("") @db.VarChar(1000)
-  cssSelector     String    @db.VarChar(1000)
-  pageUrl         String    @db.VarChar(2048)
-  placement       Placement @default(AUTO)
-  nextButtonLabel String    @default("Next") @db.VarChar(30)
-  backButtonLabel String    @default("Back") @db.VarChar(30)
-  allowSkip       Boolean   @default(true)
+  title           String       @default("") @db.VarChar(120)
+  description     String       @default("") @db.VarChar(1000)
+  cssSelector     String       @db.VarChar(1000)
+  pageUrl         String       @db.VarChar(2048)
+  placement       Placement    @default(AUTO)
+  nextButtonLabel String       @default("Next") @db.VarChar(30)
+  backButtonLabel String       @default("Back") @db.VarChar(30)
+  allowSkip       Boolean      @default(true)
   /// Go to the next step when the visitor clicks the highlighted element.
-  advanceOnClick  Boolean   @default(false)
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+  advanceOnClick  Boolean      @default(false)
+  /// Show this step only on desktop or only on phones.
+  device          DeviceTarget @default(ANY)
+  /// A/B test text ("B"), used when the tour's abTest is on. Empty = same as the main text.
+  titleB          String       @default("") @db.VarChar(120)
+  descriptionB    String       @default("") @db.VarChar(1000)
+  /// Arabic text, shown when the page is in Arabic. Empty = main text.
+  titleAr         String       @default("") @db.VarChar(120)
+  descriptionAr   String       @default("") @db.VarChar(1000)
+  /// Banners: where the button goes (path or https URL). Empty = the button closes the banner.
+  linkUrl         String       @default("") @db.VarChar(2048)
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
 
   @@unique([tourId, stepOrder])
 }
@@ -255,6 +308,10 @@ model AnalyticsEvent {
   /// issued. A hash only: never a raw user id.
   visitorKey         String?   @db.Char(64)
   sessionId          String    @db.VarChar(64)
+  /// A/B test variant the visitor saw ("A" or "B"), when the tour runs a test.
+  variant            String?   @db.VarChar(1)
+  /// feedback_given: 1 = helpful, -1 = not helpful.
+  value              Int?
   eventName          EventName
   currentUrl         String    @db.VarChar(2048)
   occurredAt         DateTime
@@ -311,4 +368,71 @@ model TourVisitorState {
   skippedAt   DateTime?
 
   @@id([tourId, visitorKey])
+}
+
+/// A tour step that keeps failing to find its element. Opened by element_not_found events;
+/// the webhook is told once per alert. Closed by "Mark fixed" or when the step works again.
+model TourAlert {
+  id         String    @id @default(cuid())
+  projectId  String
+  project    Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  tourId     String
+  tour       Tour      @relation(fields: [tourId], references: [id], onDelete: Cascade)
+  stepOrder  Int
+  count      Int       @default(0)
+  firstAt    DateTime
+  lastAt     DateTime
+  notifiedAt DateTime?
+  resolvedAt DateTime?
+
+  @@index([projectId, resolvedAt])
+  @@index([tourId, stepOrder, resolvedAt])
+}
+
+/// A goal reached on the site (a data layer event the project counts, e.g. add_to_quote).
+/// Only the event name is kept, never its data.
+model GoalEvent {
+  id                 String   @id @default(cuid())
+  clientEventId      String   @db.VarChar(64)
+  projectId          String
+  project            Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  name               String   @db.VarChar(64)
+  anonymousVisitorId String   @db.VarChar(64)
+  visitorKey         String?  @db.Char(64)
+  sessionId          String   @db.VarChar(64)
+  occurredAt         DateTime
+  receivedAt         DateTime @default(now())
+
+  @@unique([projectId, clientEventId])
+  @@index([projectId, name, occurredAt])
+  @@index([projectId, visitorKey])
+}
+
+/// A published version of a tour, kept so it can be looked at and restored.
+model TourVersion {
+  id          String   @id @default(cuid())
+  tourId      String
+  tour        Tour     @relation(fields: [tourId], references: [id], onDelete: Cascade)
+  version     Int
+  snapshot    Json
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  @@unique([tourId, version])
+}
+
+/// Someone else who can work on a project. Invited by email; linked to their account the
+/// first time they sign in with it. Editors change tours; viewers only look.
+model ProjectMember {
+  id          String     @id @default(cuid())
+  projectId   String
+  project     Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  email       String     @db.VarChar(254)
+  role        MemberRole @default(EDITOR)
+  userId      String?
+  invitedById String
+  createdAt   DateTime   @default(now())
+
+  @@unique([projectId, email])
+  @@index([userId])
 }

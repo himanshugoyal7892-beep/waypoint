@@ -1,4 +1,5 @@
 import type {
+  TourKind,
   BuilderMode,
   DeviceTarget,
   EventName,
@@ -35,6 +36,9 @@ export type ApiErrorCode =
   | "BUILDER_PASS_INVALID"
   | "AI_NOT_CONFIGURED"
   | "AI_FAILED"
+  | "APPROVAL_REQUIRED"
+  | "APPROVAL_SELF"
+  | "WEBHOOK_FAILED"
   | "INTERNAL_ERROR";
 
 export interface ApiErrorDetail {
@@ -56,6 +60,16 @@ export interface PublicTourStep {
   allowSkip: boolean;
   /** Go to the next step when the visitor clicks the highlighted element. */
   advanceOnClick?: boolean;
+  /** Show only on desktop or only on phones. */
+  device?: DeviceTarget;
+  /** A/B test text, used for visitors in group B (empty = main text). */
+  titleB?: string;
+  descriptionB?: string;
+  /** Arabic text, used when the page is in Arabic (empty = main text). */
+  titleAr?: string;
+  descriptionAr?: string;
+  /** Banners: where the button goes. */
+  linkUrl?: string;
 }
 
 export interface PublicTour {
@@ -67,6 +81,12 @@ export interface PublicTour {
   startUrl: string;
   /** Desktop/mobile targeting, checked in the browser (width ≥ DESKTOP_MIN_WIDTH = desktop). */
   device?: DeviceTarget;
+  /** TOUR (default), BANNER or HOTSPOT. */
+  kind?: TourKind;
+  /** Split visitors between main and "B" text. */
+  abTest?: boolean;
+  /** Ask "Was this helpful?" on the last step. */
+  askFeedback?: boolean;
   /** How long to wait for each step's element. */
   waitMs?: number;
   steps: PublicTourStep[];
@@ -85,6 +105,14 @@ export interface PublicSettings {
   maxAutoToursPerVisit: number | null;
   themeColor: string | null;
   tip?: PublicTipTheme;
+  /** Show the "?" button listing this page's tours. */
+  helpButton?: boolean;
+  /** Also send tour moments to GA4 with gtag(). */
+  ga4?: boolean;
+  /** Data layer event names that count as goals. Only the name is ever sent back. */
+  goals?: string[];
+  /** Onboarding checklist for logged-in visitors (items come from /checklist). */
+  checklist?: { title: string } | null;
 }
 
 /** Where the SDK reads the logged-in user's id, if the project configured it. */
@@ -158,4 +186,6 @@ export interface AnalyticsEventPayload {
   timestamp: number;
   errorCode?: string;
   visitorKey?: string;
+  variant?: "A" | "B";
+  value?: 1 | -1;
 }
