@@ -122,6 +122,12 @@ export async function redeemPass(
   if (!rec) throw new BuilderPassError("unknown");
   const status = passStatus(rec, now);
   if (status !== "valid") throw new BuilderPassError(status);
+  // A keep-on builder stays signed in for KEEP_ON_DAYS, but its one-time link must still be
+  // used within MAX_TTL_MINUTES of being made, like any other builder link.
+  if (rec.keepOn) {
+    const issuedAt = rec.expiresAt.getTime() - KEEP_ON_DAYS * 24 * 60 * 60_000;
+    if (now.getTime() - issuedAt > MAX_TTL_MINUTES * 60_000) throw new BuilderPassError("expired");
+  }
   if (!requestOrigin || requestOrigin !== rec.targetOrigin)
     throw new BuilderPassError("origin_mismatch");
 

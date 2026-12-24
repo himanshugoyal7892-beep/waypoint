@@ -113,6 +113,21 @@ describe("issuePass", () => {
     expect(await rejection(redeemPass(store, r.pass, ORIGIN, minutes(2)))).toBe("used");
   });
 
+  it("still needs its one-time link used within two hours", async () => {
+    const { store } = memoryStore();
+    const r = await issuePass(store, {
+      projectId: "p1",
+      tourId: "t1",
+      mode: "BUILD",
+      targetOrigin: ORIGIN,
+      createdById: "u1",
+      ttlMinutes: 120,
+      keepOn: true,
+      now: T0,
+    });
+    expect(await rejection(redeemPass(store, r.pass, ORIGIN, minutes(121)))).toBe("expired");
+  });
+
   it("is a two-hour, one-tab builder by default", async () => {
     const { store, rows } = memoryStore();
     const r = await issue(store, 120);
