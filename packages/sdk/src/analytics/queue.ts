@@ -9,6 +9,10 @@ export interface TrackInput {
   stepId?: string;
   stepOrder?: number;
   errorCode?: string;
+  /** A/B test variant the visitor saw. */
+  variant?: "A" | "B";
+  /** feedback_given: 1 = helpful, -1 = not helpful. */
+  value?: 1 | -1;
 }
 
 interface WireEvent extends TrackInput {

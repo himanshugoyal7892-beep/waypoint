@@ -1,5 +1,6 @@
 import { PRODUCT } from "@waypoint/shared/product-config";
-import { pushToDataLayer } from "./analytics/data-layer";
+import { dataLayerEntry, pushToDataLayer } from "./analytics/data-layer";
+import { GoalWatcher } from "./analytics/goals";
 import { EventQueue } from "./analytics/queue";
 import { fetchTours } from "./api";
 import {
@@ -11,13 +12,15 @@ import {
 import { readConfig } from "./config";
 import { sessionId, visitorId } from "./ids";
 import { TourEngine } from "./runtime/engine";
+import { pageIsArabic, personalize } from "./runtime/personalize";
 import { safeStore } from "./storage";
 import { watchUrl } from "./url/watch";
 import { navigateTo } from "./navigate";
-import { TourUI } from "./ui/tooltip";
+import { ChecklistWidget, HelpButton } from "./ui/extras";
+import { AR_LABELS, TourUI } from "./ui/tooltip";
 import { VisitClient } from "./visits";
 
-export const VERSION = "0.6.0";
+export const VERSION = "0.7.0";
 
 declare global {
   interface Window {
@@ -107,13 +110,54 @@ export function boot(): void {
       visitorKey: visits.visitorKey,
     }),
   );
+  const ids = () => ({
+    visitorId: visitorId(local),
+    sessionId: sessionId(session),
+    visitorKey: visits.visitorKey,
+  });
+  let ga4 = false;
+  let checklistOn = false;
+  const checklist = new ChecklistWidget();
+  const refreshChecklist = async () => {
+    if (!checklistOn) return checklist.update(null);
+    // Only for visitors the site has identified (logged-in partners), once the visit is known.
+    await visits.eligible();
+    const vk = visits.visitorKey;
+    if (!vk || !visits.identified) return checklist.update(null);
+    try {
+      const r = await fetch(
+        `${config.apiBase}/api/public/v1/projects/${encodeURIComponent(config.projectKey)}/checklist?vk=${vk}`,
+        { mode: "cors", credentials: "omit" },
+      );
+      if (r.ok) checklist.update(await r.json());
+    } catch {
+      /* offline: no checklist */
+    }
+  };
+  const goals = new GoalWatcher(
+    `${config.apiBase}/api/public/v1/goals`,
+    config.projectKey,
+    ids,
+    () => setTimeout(() => void refreshChecklist(), 2500),
+  );
+  if (pageIsArabic()) TourUI.labels = AR_LABELS;
   const engine = new TourEngine({
     loadTours: async (path, fresh) => {
       const res = await fetchTours(config.apiBase, config.projectKey, path, fresh);
       visits.setIdentityConfig(res.identity);
       maxAuto = res.settings?.maxAutoToursPerVisit ?? null;
       TourUI.setTheme(res.settings?.themeColor ?? null, res.settings?.tip ?? null);
-      return res.tours;
+      ga4 = res.settings?.ga4 === true;
+      if (window.ProductTourConfig?.preview !== true) goals.setGoals(res.settings?.goals);
+      const wantChecklist = !!res.settings?.checklist && window.ProductTourConfig?.preview !== true;
+      if (wantChecklist !== checklistOn || wantChecklist) {
+        checklistOn = wantChecklist;
+        void refreshChecklist();
+      }
+      const tours = personalize(res.tours, visitorId(local));
+      helpOn = res.settings?.helpButton === true;
+      queueMicrotask(() => help.update(engine.pageTours, helpOn));
+      return tours;
     },
     maxAutoToursPerVisit: () => maxAuto,
     ...(window.ProductTourConfig?.preview === true
@@ -128,8 +172,20 @@ export function boot(): void {
     ...(window.ProductTourConfig?.dataLayerEvents === false ||
     window.ProductTourConfig?.preview === true
       ? {}
-      : { onEvent: (m) => pushToDataLayer(m) }),
+      : {
+          onEvent: (m) => {
+            pushToDataLayer(m);
+            // GA4 directly too, when the project asks and the site has gtag().
+            const gtag = (window as unknown as { gtag?: (...a: unknown[]) => void }).gtag;
+            if (ga4 && typeof gtag === "function") {
+              const e = dataLayerEntry(m);
+              if (e) gtag("event", e.event, e.waypoint);
+            }
+          },
+        }),
   });
+  let helpOn = false;
+  const help = new HelpButton((id) => void engine.start(id));
   // ?tour_start=<id>: a link that opens the page with a tour running. Read it, then remove it
   // from the address bar so a reload doesn't restart the tour.
   const linkedTour = params.get(PRODUCT.sdk.startQueryParam);

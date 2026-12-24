@@ -28,6 +28,8 @@ export const STYLES = `
 .close:hover { background: var(--wp-hover, #f1f5f9); }
 .body { margin: 6px 0 0; white-space: pre-wrap; color: var(--wp-body, #334155); }
 .footer { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
+.feedback { display: flex; align-items: center; gap: 6px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--pt-border, rgba(0,0,0,.08)); font-size: 13px; }
+.feedback span { flex: 1; }
 .counter { flex: 1; display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--wp-muted, #64748b); }
 .dot { width: 6px; height: 6px; border-radius: 3px; background: var(--wp-track, #e2e8f0); }
 .dot.on { width: 16px; background: var(--wp-primary-btn, var(--wp-primary, #3b4fd8)); }

@@ -21,13 +21,52 @@ export interface TooltipActions {
   onSkip(): void;
   /** The element the step points at was removed or collapsed (e.g. a drawer closed). */
   onTargetLost?(): void;
+  /** "Was this helpful?" answered on the last step (1 = yes, -1 = no). */
+  onFeedback?(value: 1 | -1): void;
 }
 
 export interface TooltipView {
   step: PublicTourStep;
   index: number;
   total: number;
+  /** Ask "Was this helpful?" (last step only). */
+  feedback?: boolean;
 }
+
+/** Words the tip shows itself (English, or Arabic on Arabic pages). */
+export interface TipLabels {
+  skip: string;
+  back: string;
+  next: string;
+  finish: string;
+  close: string;
+  helpful: string;
+  yes: string;
+  no: string;
+  of: string;
+}
+export const EN_LABELS: TipLabels = {
+  skip: "Skip",
+  back: "Back",
+  next: "Next",
+  finish: "Finish",
+  close: "Close tour",
+  helpful: "Was this helpful?",
+  yes: "Yes",
+  no: "No",
+  of: "of",
+};
+export const AR_LABELS: TipLabels = {
+  skip: "تخطي",
+  back: "السابق",
+  next: "التالي",
+  finish: "إنهاء",
+  close: "إغلاق الجولة",
+  helpful: "هل كان هذا مفيدًا؟",
+  yes: "نعم",
+  no: "لا",
+  of: "من",
+};
 
 const PLACEMENT: Record<string, Placement | null> = {
   TOP: "top",
@@ -63,12 +102,18 @@ export class TourUI {
   private static themeColor: string | null = null;
 
   private static tip: PublicTipTheme = DEFAULT_TIP;
+  static labels: TipLabels = EN_LABELS;
 
   /** Brand colour and tip theme (from the project's settings). */
   static setTheme(color: string | null, tip?: PublicTipTheme | null) {
     TourUI.themeColor = color && /^#[0-9a-fA-F]{6}$/.test(color) ? color : null;
     if (tip) TourUI.tip = tip;
     for (const ui of TourUI.live) ui.applyTheme();
+  }
+
+  /** The project's brand colour, for the banner, help button and checklist. */
+  static get brand(): string {
+    return TourUI.themeColor ?? "#3b4fd8";
   }
 
   private appliedVars: string[] = [];
@@ -129,6 +174,7 @@ export class TourUI {
     this.stopAutoUpdate?.();
     this.tooltip?.remove();
     const { step, index, total } = view;
+    const L = TourUI.labels;
     const isFirst = index === 0;
     const isLast = index === total - 1;
     const id = `ptour-${++uid}`;
@@ -148,7 +194,7 @@ export class TourUI {
     tip.setAttribute("aria-labelledby", title.id);
     const close = el("button", "close", "×");
     close.type = "button";
-    close.setAttribute("aria-label", "Close tour");
+    close.setAttribute("aria-label", L.close);
     close.addEventListener("click", () => this.actions.onSkip());
     header.append(title, close);
     tip.append(arrowEl, header);
@@ -164,7 +210,7 @@ export class TourUI {
     const footer = el("div", "footer");
     const counter = el("span", "counter");
     counter.setAttribute("aria-live", "polite");
-    const countText = el("span", "", `${index + 1} of ${total}`);
+    const countText = el("span", "", `${index + 1} ${L.of} ${total}`);
     const progress = TourUI.tip.progress;
     if (progress === "DOTS" && total <= 12) {
       const dots = el("span", "counter");
@@ -182,21 +228,41 @@ export class TourUI {
       countText.className = "sr";
       counter.append(bar, countText);
     } else {
-      if (progress === "NONE") countText.className = "sr";
+      // A one-step tip (a hotspot) doesn't need "1 of 1".
+      if (progress === "NONE" || total === 1) countText.className = "sr";
       counter.append(countText);
     }
     footer.append(counter);
     if (step.allowSkip && !isLast)
-      footer.append(this.button("Skip", "btn link", () => this.actions.onSkip()));
+      footer.append(this.button(L.skip, "btn link", () => this.actions.onSkip()));
+    const ownLabel = (label: string, fallback: string, english: string) =>
+      label && label !== english ? label : fallback;
     if (!isFirst)
       footer.append(
-        this.button(step.backButtonLabel || "Back", "btn", () => this.actions.onBack()),
+        this.button(ownLabel(step.backButtonLabel, L.back, "Back"), "btn", () =>
+          this.actions.onBack(),
+        ),
       );
     const primary = this.button(
-      isLast ? "Finish" : step.nextButtonLabel || "Next",
+      isLast
+        ? total === 1
+          ? ownLabel(step.nextButtonLabel, L.finish, "Next")
+          : L.finish
+        : ownLabel(step.nextButtonLabel, L.next, "Next"),
       "btn primary",
       () => this.actions.onNext(),
     );
+    if (isLast && view.feedback && this.actions.onFeedback) {
+      const ask = el("div", "feedback");
+      ask.append(el("span", "", L.helpful));
+      const answer = (v: 1 | -1, text: string, icon: string) => {
+        const b = this.button(`${icon} ${text}`, "btn", () => this.actions.onFeedback?.(v));
+        b.setAttribute("aria-label", `${L.helpful} ${text}`);
+        return b;
+      };
+      ask.append(answer(1, L.yes, "👍"), answer(-1, L.no, "👎"));
+      tip.append(ask);
+    }
     footer.append(primary);
     tip.append(footer);
 

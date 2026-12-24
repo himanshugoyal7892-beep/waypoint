@@ -49,6 +49,11 @@ export class VisitClient {
     return vk && VISITOR_KEY_PATTERN.test(vk) ? vk : undefined;
   }
 
+  /** The site told us who the visitor is (logged in) for this visit. */
+  get identified(): boolean {
+    return !!readJson<CachedVisit>(this.session, "visit")?.uid;
+  }
+
   eligible(): Promise<Set<string> | null> {
     this.inflight ??= this.load().finally(() => (this.inflight = null));
     return this.inflight;

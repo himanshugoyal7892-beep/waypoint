@@ -3,6 +3,7 @@ import { DESKTOP_MIN_WIDTH } from "@waypoint/shared/enums";
 import { matchPathPattern, normalizePathname } from "@waypoint/shared/url";
 import type { EventQueue, TrackInput } from "../analytics/queue";
 import { readJson, type KeyValueStore } from "../storage";
+import { showBanner, showHotspot } from "../ui/extras";
 import { TourUI } from "../ui/tooltip";
 import { findElement, isInViewport, isUncovered, type FindResult } from "./find-element";
 
@@ -37,9 +38,11 @@ interface Progress {
 }
 
 interface Active {
-  tour: PublicTour;
+  tour: PublicTour & { variant?: "A" | "B" };
   index: number;
   ui: TourUI;
+  /** A banner or hotspot dot shown instead of (or before) the tip. */
+  extra?: { destroy(): void };
   abort: AbortController;
   /** Set while navigating to another page for the current step (cross-page Next/Back). */
   pendingDirection: 1 | -1 | null;
@@ -188,6 +191,14 @@ export class TourEngine {
     this.deps.session.remove("autoCount");
   }
 
+  /** Step-by-step tours available on this page (for the help button). */
+  get pageTours(): { id: string; name: string }[] {
+    return this.tours
+      .filter((t) => (t.kind ?? "TOUR") === "TOUR" && t.steps.length > 0)
+      .filter((t) => onThisPage(t.steps[0]!.pageUrl))
+      .map((t) => ({ id: t.id, name: t.name.split(" · ").pop() ?? t.name }));
+  }
+
   get isActive() {
     return this.active !== null;
   }
@@ -207,7 +218,14 @@ export class TourEngine {
       onTargetLost: () =>
         this.guard(() => {
           const a = this.active;
-          if (a) this.safeShow(a.index, 1);
+          if (a && !a.extra) this.safeShow(a.index, 1);
+        }),
+      onFeedback: (value) =>
+        this.guard(() => {
+          const a = this.active;
+          if (!a) return;
+          this.track(a.tour, "feedback_given", undefined, undefined, value);
+          this.next();
         }),
     });
     ui.hide();
@@ -217,7 +235,53 @@ export class TourEngine {
       // Never auto-show the same tour twice in one visit, whatever the rules allow.
       this.deps.session.set(`shown:${tour.id}`, "1");
     }
+    if (tour.kind === "BANNER") return this.showBannerTour(this.active);
+    if (tour.kind === "HOTSPOT") {
+      void this.showHotspotTour(this.active).catch((err: unknown) => this.fail(err));
+      return;
+    }
     this.safeShow(index, 1);
+  }
+
+  /** A banner: shown at once; its button counts as finished, × as skipped. */
+  private showBannerTour(a: Active) {
+    const step = a.tour.steps[0]!;
+    this.saveProgress(a.tour, 0);
+    a.extra = showBanner({
+      title: step.title,
+      text: step.description,
+      button: step.nextButtonLabel && step.nextButtonLabel !== "Next" ? step.nextButtonLabel : "OK",
+      link: step.linkUrl ?? "",
+      onAction: () => this.guard(() => this.next()),
+      onClose: () => this.guard(() => this.skip()),
+    });
+    this.track(a.tour, "step_viewed", 0);
+  }
+
+  /** A hotspot: a pulsing dot on the element; clicking it opens the one-step tip. */
+  private async showHotspotTour(a: Active) {
+    const step = a.tour.steps[0]!;
+    this.saveProgress(a.tour, 0);
+    const found = await findElement(step.cssSelector, {
+      signal: a.abort.signal,
+      timeoutMs: a.tour.waitMs ?? this.deps.findTimeoutMs ?? 5000,
+    });
+    if (a.abort.signal.aborted || this.active !== a) return;
+    if (!found.element) {
+      this.track(a.tour, "element_not_found", 0, found.reason);
+      return this.end();
+    }
+    const el = found.element;
+    a.extra = showHotspot(el, step.title, () =>
+      this.guard(() => {
+        if (this.active !== a) return;
+        a.extra?.destroy();
+        a.extra = undefined;
+        bringIntoView(el, true);
+        a.ui.show(el, { step, index: 0, total: 1, feedback: !!a.tour.askFeedback });
+        this.track(a.tour, "step_viewed", 0);
+      }),
+    );
   }
 
   private safeShow(index: number, direction: 1 | -1) {
@@ -258,7 +322,12 @@ export class TourEngine {
       return this.end(); // nothing left to show here: end gracefully
     }
     bringIntoView(found.element, true);
-    a.ui.show(found.element, { step, index, total: a.tour.steps.length });
+    a.ui.show(found.element, {
+      step,
+      index,
+      total: a.tour.steps.length,
+      feedback: !!a.tour.askFeedback && index === a.tour.steps.length - 1,
+    });
     keepInViewWhilePageSettles(found.element, signal);
     this.track(a.tour, "step_viewed", index);
     if (step.advanceOnClick) {
@@ -335,6 +404,7 @@ export class TourEngine {
     if (!a) return;
     this.active = null;
     a.abort.abort();
+    a.extra?.destroy();
     a.ui.destroy();
     this.deps.session.remove("active");
   }
@@ -347,10 +417,11 @@ export class TourEngine {
   }
 
   private track(
-    tour: PublicTour,
+    tour: PublicTour & { variant?: "A" | "B" },
     eventName: TrackInput["eventName"],
     stepIndex?: number,
     errorCode?: string,
+    value?: 1 | -1,
   ) {
     const step = stepIndex !== undefined ? tour.steps[stepIndex] : undefined;
     this.deps.analytics.track({
@@ -359,6 +430,8 @@ export class TourEngine {
       tourVersion: tour.version,
       ...(step ? { stepId: step.id, stepOrder: step.stepOrder } : {}),
       ...(errorCode ? { errorCode } : {}),
+      ...(tour.variant ? { variant: tour.variant } : {}),
+      ...(value !== undefined ? { value } : {}),
     });
     try {
       this.deps.onEvent?.({ eventName, tour, stepIndex });
