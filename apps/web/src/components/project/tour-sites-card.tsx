@@ -19,13 +19,46 @@ export function TourSitesCard({
   projectId,
   allowedOrigins,
   tourOrigins,
+  until = {},
 }: {
   projectId: string;
   allowedOrigins: string[];
   tourOrigins: string[];
+  /** End time per website, ISO. */
+  until?: Record<string, string>;
 }) {
   const router = useRouter();
   const [on, setOn] = React.useState<string[]>(tourOrigins);
+  const [ends, setEnds] = React.useState<Record<string, string>>(until);
+  React.useEffect(() => setEnds(until), [until]);
+  const ended = (o: string) => !!ends[o] && Date.parse(ends[o]!) <= Date.now();
+
+  async function saveEnd(origin: string, iso: string | null) {
+    const next = { ...ends };
+    if (iso) next[origin] = iso;
+    else delete next[origin];
+    setBusy(origin);
+    setError(null);
+    try {
+      await apiFetch(`/api/admin/v1/projects/${projectId}`, {
+        method: "PATCH",
+        body: {
+          tourOriginsUntil: Object.fromEntries(Object.entries(next).map(([k, v]) => [k, v])),
+        },
+      });
+      setEnds(next);
+      setSaved(
+        iso
+          ? `Tours on ${host(origin)} stop at ${new Date(iso).toLocaleString()}.`
+          : `Tours on ${host(origin)} stay on until you switch them off.`,
+      );
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof ApiClientError ? err.message : "Couldn't save. Try again.");
+    } finally {
+      setBusy(null);
+    }
+  }
   const [busy, setBusy] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [saved, setSaved] = React.useState<string | null>(null);
@@ -33,7 +66,11 @@ export function TourSitesCard({
   React.useEffect(() => setOn(tourOrigins), [tourOrigins]);
 
   async function toggle(origin: string, value: boolean) {
-    const next = value ? [...on, origin] : on.filter((o) => o !== origin);
+    // Switching on a website whose schedule ended turns it back on without an end time.
+    const base = on.filter((o) => !ended(o));
+    const next = value
+      ? [...base.filter((o) => o !== origin), origin]
+      : base.filter((o) => o !== origin);
     const before = on;
     setOn(next);
     setBusy(origin);
@@ -75,23 +112,37 @@ export function TourSitesCard({
           </p>
         ) : (
           allowedOrigins.map((origin, i) => {
-            const checked = on.includes(origin);
+            const checked = on.includes(origin) && !ended(origin);
+            const end = ends[origin];
             return (
-              <Switch
-                key={origin}
-                id={`tour-site-${i}`}
-                checked={checked}
-                disabled={busy !== null}
-                onCheckedChange={(v) => void toggle(origin, v)}
-                label={<span className="font-mono">{host(origin)}</span>}
-                hint={
-                  checked
-                    ? "Tours show here."
-                    : isLocal(origin)
-                      ? "Off. Local development only."
-                      : "Off. Visitors see no tours here."
-                }
-              />
+              <div key={origin} className="space-y-2">
+                <Switch
+                  id={`tour-site-${i}`}
+                  checked={checked}
+                  disabled={busy !== null}
+                  onCheckedChange={(v) => void toggle(origin, v)}
+                  label={<span className="font-mono">{host(origin)}</span>}
+                  hint={
+                    checked
+                      ? end
+                        ? `Tours show here until ${new Date(end).toLocaleString()}.`
+                        : "Tours show here."
+                      : on.includes(origin) && end
+                        ? `Off since ${new Date(end).toLocaleString()} (the end time passed).`
+                        : isLocal(origin)
+                          ? "Off. Local development only."
+                          : "Off. Visitors see no tours here."
+                  }
+                />
+                {checked && (
+                  <EndTime
+                    id={`tour-site-end-${i}`}
+                    value={end ?? null}
+                    disabled={busy !== null}
+                    onSave={(iso) => void saveEnd(origin, iso)}
+                  />
+                )}
+              </div>
             );
           })
         )}
@@ -106,5 +157,59 @@ export function TourSitesCard({
         <FormError message={error} />
       </CardContent>
     </Card>
+  );
+}
+
+/** "Turn off at" for a website: a local date and time, or none. */
+function EndTime({
+  id,
+  value,
+  disabled,
+  onSave,
+}: {
+  id: string;
+  value: string | null;
+  disabled: boolean;
+  onSave: (iso: string | null) => void;
+}) {
+  const toLocal = (iso: string) => {
+    const d = new Date(iso);
+    const p = (n: number) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+  };
+  const [v, setV] = React.useState(value ? toLocal(value) : "");
+  React.useEffect(() => setV(value ? toLocal(value) : ""), [value]);
+  return (
+    <div className="ml-12 flex flex-wrap items-center gap-2 text-sm">
+      <label htmlFor={id} className="text-muted-foreground">
+        Turn off at
+      </label>
+      <input
+        id={id}
+        type="datetime-local"
+        value={v}
+        min={toLocal(new Date().toISOString())}
+        onChange={(e) => setV(e.target.value)}
+        className="h-8 rounded-md border border-border bg-background px-2 text-sm"
+      />
+      <button
+        type="button"
+        disabled={disabled || !v || (value !== null && toLocal(value) === v)}
+        onClick={() => onSave(new Date(v).toISOString())}
+        className="h-8 rounded-md border border-border px-2.5 font-medium hover:bg-muted disabled:opacity-50"
+      >
+        Save
+      </button>
+      {value && (
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => onSave(null)}
+          className="h-8 rounded-md px-2 text-muted-foreground hover:text-foreground"
+        >
+          Keep on
+        </button>
+      )}
+    </div>
   );
 }

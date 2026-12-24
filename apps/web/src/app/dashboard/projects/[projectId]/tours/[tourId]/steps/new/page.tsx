@@ -43,11 +43,13 @@ export default async function NewStepPage({
           total: tour.steps.length + 1,
         }}
         maxOrder={nextOrder}
+        tour={{ kind: tour.kind, abTest: tour.abTest }}
         initial={{
           stepOrder: nextOrder,
           // New steps usually continue on the same page as the previous one.
           pageUrl: last?.pageUrl ?? (tour.startUrl.includes("*") ? "/" : tour.startUrl),
-          cssSelector: "",
+          // Banners sit on the page itself, not on one element.
+          cssSelector: tour.kind === "BANNER" ? "body" : "",
           title: "",
           description: "",
           placement: "AUTO",
@@ -55,6 +57,12 @@ export default async function NewStepPage({
           backButtonLabel: "Back",
           allowSkip: true,
           advanceOnClick: false,
+          device: "ANY",
+          titleB: "",
+          descriptionB: "",
+          titleAr: "",
+          descriptionAr: "",
+          linkUrl: "",
         }}
       />
     </div>

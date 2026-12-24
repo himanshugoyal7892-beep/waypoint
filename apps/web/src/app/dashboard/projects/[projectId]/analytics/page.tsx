@@ -1,4 +1,4 @@
-import { CalendarDays, Repeat, UserCheck, UserPlus, Users } from "lucide-react";
+import { CalendarDays, Download, Repeat, UserCheck, UserPlus, Users } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { EmptyState, PageHeader, StatCard, TourStatusBadge } from "@/components/layout";
@@ -7,6 +7,8 @@ import { loadOr404 } from "@/lib/page-data";
 import { cn, formatDate, timeAgo } from "@/lib/utils";
 import { RANGE_DAYS, getProjectAnalytics, parseRange } from "@/server/analytics/service";
 import { requirePageUser } from "@/server/auth";
+import { getGoalImpact, lift } from "@/server/analytics/goals";
+import { GoalImpactCard } from "@/components/analytics/outcomes";
 
 export const metadata: Metadata = { title: "Analytics" };
 
@@ -35,7 +37,17 @@ export default async function ProjectAnalyticsPage({
   const [{ projectId }, sp] = await Promise.all([params, searchParams]);
   const days = parseRange(sp.days);
   const user = await requirePageUser();
-  const a = await loadOr404(() => getProjectAnalytics(user.id, projectId, days));
+  const [a, goals] = await loadOr404(() =>
+    Promise.all([
+      getProjectAnalytics(user.id, projectId, days),
+      getGoalImpact(user.id, projectId, days),
+    ]),
+  );
+  const goalRows = goals.impact
+    .map((r) => ({ ...r, lift: lift(r) }))
+    .filter((r) => r.finished + r.others > 0)
+    .sort((x, y) => y.finished + y.others - (x.finished + x.others))
+    .slice(0, 12);
   const base = `/dashboard/projects/${projectId}`;
   const peak = Math.max(1, ...a.series.map((d) => d.visits));
   const hasVisits = a.totals.visits > 0 || a.recentVisitors.length > 0;
@@ -54,6 +66,14 @@ export default async function ProjectAnalyticsPage({
           { href: base, label: "Project" },
           { href: `${base}/analytics`, label: "Analytics" },
         ]}
+        actions={
+          <a
+            href={`/api/admin/v1/projects/${projectId}/analytics/export?days=${days}`}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 text-sm hover:bg-muted"
+          >
+            <Download className="size-4" aria-hidden /> Export CSV
+          </a>
+        }
       />
 
       <nav aria-label="Date range" className="mb-5 flex gap-2">
@@ -314,6 +334,12 @@ export default async function ProjectAnalyticsPage({
             </CardContent>
           </Card>
         )}
+        <GoalImpactCard
+          rows={goalRows}
+          tourNames={new Map(a.tours.map((t) => [t.id, t.name]))}
+          hasGoals={goals.goals.length > 0}
+          settingsHref={`${base}/settings#goals`}
+        />
       </div>
     </>
   );

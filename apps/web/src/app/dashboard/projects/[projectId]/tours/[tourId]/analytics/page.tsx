@@ -10,6 +10,9 @@ import { cn, formatDate } from "@/lib/utils";
 import { RANGE_DAYS, getTourAnalytics, parseRange } from "@/server/analytics/service";
 import { requirePageUser } from "@/server/auth";
 import { getTour } from "@/server/services/tours";
+import { getTourExperiments } from "@/server/analytics/experiments";
+import { getGoalImpact, lift } from "@/server/analytics/goals";
+import { AbTestCard, FeedbackCard, GoalImpactCard } from "@/components/analytics/outcomes";
 
 export const metadata: Metadata = { title: "Tour analytics" };
 
@@ -52,9 +55,17 @@ export default async function TourAnalyticsPage({
   const [{ projectId, tourId }, sp] = await Promise.all([params, searchParams]);
   const days = parseRange(sp.days);
   const user = await requirePageUser();
-  const [tour, a] = await loadOr404(() =>
-    Promise.all([getTour(user.id, tourId), getTourAnalytics(user.id, tourId, days)]),
+  const [tour, a, ex, goals] = await loadOr404(() =>
+    Promise.all([
+      getTour(user.id, tourId),
+      getTourAnalytics(user.id, tourId, days),
+      getTourExperiments(user.id, tourId, days),
+      getGoalImpact(user.id, projectId, days),
+    ]),
   );
+  const goalRows = goals.impact
+    .filter((r) => r.tourId === tourId)
+    .map((r) => ({ ...r, lift: lift(r) }));
   if (tour.projectId !== projectId) notFound();
   const tourHref = `/dashboard/projects/${projectId}/tours/${tourId}`;
 
@@ -212,6 +223,16 @@ export default async function TourAnalyticsPage({
               </div>
             </CardContent>
           </Card>
+
+          {tour.abTest && <AbTestCard ab={ex.ab} />}
+          {(tour.askFeedback || ex.feedback.helpful + ex.feedback.notHelpful > 0) && (
+            <FeedbackCard {...ex.feedback} />
+          )}
+          <GoalImpactCard
+            rows={goalRows}
+            hasGoals={goals.goals.length > 0}
+            settingsHref={`/dashboard/projects/${projectId}/settings#goals`}
+          />
 
           {a.elementNotFound > 0 && (
             <Alert tone="warning" title="Some steps couldn't find their element">

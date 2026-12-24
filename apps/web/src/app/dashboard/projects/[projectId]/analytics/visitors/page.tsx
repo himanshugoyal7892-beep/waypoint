@@ -1,4 +1,4 @@
-import { ChevronRight, Search, UserCheck, Users } from "lucide-react";
+import { ChevronRight, Download, Search, UserCheck, Users } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { FindPartner } from "@/components/analytics/find-partner";
@@ -58,6 +58,14 @@ export default async function VisitorsPage({
           { href: `${base}/analytics`, label: "Analytics" },
           { href: `${base}/analytics/visitors`, label: "Visitors" },
         ]}
+        actions={
+          <a
+            href={`/api/admin/v1/projects/${projectId}/visitors/export`}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 text-sm hover:bg-muted"
+          >
+            <Download className="size-4" aria-hidden /> Export CSV
+          </a>
+        }
       />
 
       <div className="mb-6 grid gap-4 lg:grid-cols-2">

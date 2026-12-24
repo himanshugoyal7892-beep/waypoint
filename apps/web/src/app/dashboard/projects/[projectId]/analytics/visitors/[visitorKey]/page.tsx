@@ -1,4 +1,6 @@
 import {
+  Download,
+  ThumbsUp,
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
@@ -38,6 +40,11 @@ const EVENT: Record<
     tone: "text-destructive",
   },
   tour_error: { label: "Error", icon: <AlertTriangle />, tone: "text-destructive" },
+  feedback_given: {
+    label: "Answered “Was this helpful?”",
+    icon: <ThumbsUp />,
+    tone: "text-primary",
+  },
 };
 
 const OUTCOME: Record<TourOutcomeKind, { label: string; className: string }> = {
@@ -98,6 +105,14 @@ export default async function VisitorJourneyPage({
           { href: `${base}/analytics/visitors`, label: "Visitors" },
           { href: `${base}/analytics/visitors/${j.key}`, label: j.label },
         ]}
+        actions={
+          <a
+            href={`/api/admin/v1/projects/${projectId}/visitors/${j.key}/export`}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 text-sm hover:bg-muted"
+          >
+            <Download className="size-4" aria-hidden /> Export CSV
+          </a>
+        }
       />
 
       <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">

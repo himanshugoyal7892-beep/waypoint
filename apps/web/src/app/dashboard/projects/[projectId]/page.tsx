@@ -2,13 +2,17 @@ import { CalendarDays, CheckCircle2, Play, Plus, Rocket } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ChecklistCard, HealthBadge } from "@/components/insights";
+import { AiReviewAll, AlertsPanel } from "@/components/overview/attention";
 import { EmptyState, PageHeader, StatCard, TourStatusBadge } from "@/components/layout";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Alert } from "@/components/ui/misc";
 import { loadOr404 } from "@/lib/page-data";
 import { requirePageUser } from "@/server/auth";
+import { listOpenAlerts } from "@/server/alerts/service";
+import { db } from "@/server/db";
 import { getProjectInsights } from "@/server/insights/service";
+import { projectRole } from "@/server/members/service";
 
 export const metadata: Metadata = { title: "Project overview" };
 
@@ -20,6 +24,11 @@ export default async function ProjectOverviewPage({
   const { projectId } = await params;
   const user = await requirePageUser();
   const p = await loadOr404(() => getProjectInsights(user.id, projectId));
+  const [alerts, role, settings] = await Promise.all([
+    listOpenAlerts(user.id, projectId),
+    projectRole(user.id, projectId),
+    db.project.findUnique({ where: { id: projectId }, select: { alertWebhookUrl: true } }),
+  ]);
   const base = `/dashboard/projects/${p.id}`;
   // Worst first: that's where attention pays off.
   const tours = [...p.tours].sort((a, b) => a.health.score - b.health.score);
@@ -49,6 +58,12 @@ export default async function ProjectOverviewPage({
         </Alert>
       )}
 
+      <AlertsPanel
+        projectId={p.id}
+        alerts={alerts}
+        canEdit={role !== "VIEWER"}
+        hasWebhook={!!settings?.alertWebhookUrl}
+      />
       <div className="grid gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <ChecklistCard checklist={p.checklist} />
         <div className="grid grid-cols-2 gap-4">
@@ -140,6 +155,7 @@ export default async function ProjectOverviewPage({
           )}
         </CardContent>
       </Card>
+      {tours.length > 0 && <AiReviewAll projectId={p.id} />}
     </>
   );
 }

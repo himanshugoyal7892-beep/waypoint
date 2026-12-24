@@ -47,6 +47,7 @@ export default async function EditStepPage({
           total: tour.steps.length,
         }}
         maxOrder={tour.steps.length}
+        tour={{ kind: tour.kind, abTest: tour.abTest }}
         initial={{
           stepOrder: step.stepOrder,
           pageUrl: step.pageUrl,
@@ -58,6 +59,12 @@ export default async function EditStepPage({
           backButtonLabel: step.backButtonLabel,
           allowSkip: step.allowSkip,
           advanceOnClick: step.advanceOnClick,
+          device: step.device,
+          titleB: step.titleB,
+          descriptionB: step.descriptionB,
+          titleAr: step.titleAr,
+          descriptionAr: step.descriptionAr,
+          linkUrl: step.linkUrl,
         }}
       />
     </div>

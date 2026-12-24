@@ -16,6 +16,8 @@ import { EmptyState, PageHeader, TabNav } from "@/components/layout";
 import { BuilderPassCard } from "@/components/tours/builder-pass-card";
 import { StepList } from "@/components/tours/step-list";
 import { TourStatusControls } from "@/components/tours/tour-status-controls";
+import { ApprovalPanel, ExperienceCard, VersionsCard } from "@/components/tours/tour-extras";
+import { projectRole } from "@/server/members/service";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { loadOr404 } from "@/lib/page-data";
@@ -51,6 +53,8 @@ export default async function TourPage({
     ]),
   );
   const health = insights.tours.find((t) => t.id === tourId)?.health ?? null;
+  const role = await projectRole(user.id, projectId);
+  const readOnly = role === "VIEWER";
   // A valid tour id under the wrong project URL is treated as not found.
   if (tour.projectId !== projectId) notFound();
 
@@ -214,6 +218,13 @@ export default async function TourPage({
           )}
           {tab === "details" && (
             <>
+              <ExperienceCard
+                tourId={tour.id}
+                kind={tour.kind}
+                abTest={tour.abTest}
+                askFeedback={tour.askFeedback}
+                readOnly={readOnly}
+              />
               <Card>
                 <CardHeader>
                   <CardTitle>Details</CardTitle>
@@ -254,6 +265,7 @@ export default async function TourPage({
                   </div>
                 </CardContent>
               </Card>
+              <VersionsCard tourId={tour.id} readOnly={readOnly} />
             </>
           )}
         </div>
@@ -269,6 +281,15 @@ export default async function TourPage({
                 tourHref={base}
                 projectHref={projectHref}
               />
+              {tour.project.requireApproval && tour.status !== "ARCHIVED" && (
+                <ApprovalPanel
+                  tourId={tour.id}
+                  reviewRequestedAt={tour.reviewRequestedAt?.toISOString() ?? null}
+                  approvedAt={tour.approvedAt?.toISOString() ?? null}
+                  requestedByMe={tour.reviewRequestedById === user.id}
+                  readOnly={readOnly}
+                />
+              )}
             </CardContent>
           </Card>
           {tour.steps.length > 0 && (
