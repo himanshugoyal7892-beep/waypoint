@@ -27,9 +27,9 @@ export function parseIdSearch(q: string | undefined): string | null {
 export async function listVisitors(
   userId: string,
   projectId: string,
-  opts: { filter: VisitorFilter; idPrefix: string | null; page: number },
+  opts: { filter: VisitorFilter; idPrefix: string | null; page: number; pageSize?: number },
 ) {
-  await ownProject(userId, projectId);
+  await ownProject(userId, projectId, "view");
   const where = {
     projectId,
     ...(opts.filter === "partners" ? { identified: true } : {}),
@@ -43,8 +43,8 @@ export async function listVisitors(
     db.visitorProfile.findMany({
       where,
       orderBy: { lastSeenAt: "desc" },
-      skip: (page - 1) * VISITOR_PAGE_SIZE,
-      take: VISITOR_PAGE_SIZE,
+      skip: (page - 1) * (opts.pageSize ?? VISITOR_PAGE_SIZE),
+      take: opts.pageSize ?? VISITOR_PAGE_SIZE,
       select: {
         visitorKey: true,
         identified: true,
@@ -104,7 +104,7 @@ export async function listVisitors(
  * stored, logged or put in a URL.
  */
 export async function findVisitorByUserId(userId: string, projectId: string, siteUserId: string) {
-  await ownProject(userId, projectId);
+  await ownProject(userId, projectId, "view");
   const id = siteUserId.trim();
   if (!id || id.length > 200)
     throw new ApiError(422, "VALIDATION_ERROR", "Enter the customer code.", [
@@ -129,7 +129,7 @@ export async function findVisitorByUserId(userId: string, projectId: string, sit
  * from events that carried their key.
  */
 export async function getVisitorJourney(userId: string, projectId: string, visitorKey: string) {
-  await ownProject(userId, projectId);
+  await ownProject(userId, projectId, "view");
   if (!/^[0-9a-f]{64}$/.test(visitorKey)) return null;
   const [project, profile] = await Promise.all([
     db.project.findUniqueOrThrow({ where: { id: projectId }, select: { identitySalt: true } }),
@@ -188,6 +188,7 @@ export async function getVisitorJourney(userId: string, projectId: string, visit
       sessionId: true,
       currentUrl: true,
       errorCode: true,
+      value: true,
     },
   });
 

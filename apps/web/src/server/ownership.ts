@@ -1,5 +1,11 @@
 import "server-only";
-import { assertProjectOwner, assertStepOwner, assertTourOwner, type OwnershipStore } from "./authz";
+import {
+  assertProjectOwner,
+  assertStepOwner,
+  assertTourOwner,
+  type Access,
+  type OwnershipStore,
+} from "./authz";
 import { db } from "./db";
 
 // Adapts the Prisma client to the narrow OwnershipStore interface (explicit wrappers avoid
@@ -10,7 +16,10 @@ const store: OwnershipStore = {
   tourStep: { findFirst: (args) => db.tourStep.findFirst(args) },
 };
 
-export const ownProject = (userId: string, projectId: string) =>
-  assertProjectOwner(store, userId, projectId);
-export const ownTour = (userId: string, tourId: string) => assertTourOwner(store, userId, tourId);
-export const ownStep = (userId: string, stepId: string) => assertStepOwner(store, userId, stepId);
+/** Default "edit": owner or editor. Reads pass "view"; members and deleting pass "owner". */
+export const ownProject = (userId: string, projectId: string, need: Access = "edit") =>
+  assertProjectOwner(store, userId, projectId, need);
+export const ownTour = (userId: string, tourId: string, need: Access = "edit") =>
+  assertTourOwner(store, userId, tourId, need);
+export const ownStep = (userId: string, stepId: string, need: Access = "edit") =>
+  assertStepOwner(store, userId, stepId, need);

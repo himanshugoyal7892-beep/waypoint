@@ -36,6 +36,8 @@ export function toEventRows(
         currentUrl: e.currentUrl,
         occurredAt: clampOccurredAt(e.timestamp, now),
         errorCode: e.errorCode ?? null,
+        variant: e.variant ?? null,
+        value: e.value ?? null,
       },
     ];
   });

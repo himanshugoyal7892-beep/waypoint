@@ -27,6 +27,12 @@ export async function resolvePublicProject(publicKey: string, origin: string | n
       tipProgress: true,
       tipFont: true,
       tipBackdrop: true,
+      tourOriginsUntil: true,
+      helpButton: true,
+      ga4Forward: true,
+      goalEvents: true,
+      checklistItems: true,
+      checklistTitle: true,
     },
   });
   if (!project) throw notFound("Project");
@@ -54,6 +60,9 @@ export async function getEligibleTours(projectId: string, path: string): Promise
       startUrl: true,
       device: true,
       waitSeconds: true,
+      kind: true,
+      abTest: true,
+      askFeedback: true,
       steps: {
         orderBy: { stepOrder: "asc" },
         select: {
@@ -68,6 +77,12 @@ export async function getEligibleTours(projectId: string, path: string): Promise
           backButtonLabel: true,
           allowSkip: true,
           advanceOnClick: true,
+          device: true,
+          titleB: true,
+          descriptionB: true,
+          titleAr: true,
+          descriptionAr: true,
+          linkUrl: true,
         },
       },
     },

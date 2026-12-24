@@ -2,10 +2,12 @@ import "server-only";
 import { Prisma } from "@prisma/client";
 import {
   resolveTourOrigins,
+  settleTourSchedule,
   type CreateProjectInput,
   type UpdateProjectInput,
 } from "@waypoint/shared";
 import { generatePublicKey } from "../crypto";
+import { projectAccessWhere } from "../authz";
 import { db } from "../db";
 import { ApiError } from "../http/errors";
 import { ownProject } from "../ownership";
@@ -26,13 +28,22 @@ export const projectSelect = {
   tipProgress: true,
   tipFont: true,
   tipBackdrop: true,
+  tourOriginsUntil: true,
+  alertWebhookUrl: true,
+  helpButton: true,
+  goalEvents: true,
+  checklistItems: true,
+  checklistTitle: true,
+  ga4Forward: true,
+  requireApproval: true,
   createdAt: true,
   updatedAt: true,
 } satisfies Prisma.ProjectSelect;
 
 export async function listProjects(userId: string) {
   return db.project.findMany({
-    where: { createdById: userId },
+    // Own projects and ones shared with this user.
+    where: projectAccessWhere(userId, "view"),
     orderBy: { createdAt: "desc" },
     select: {
       ...projectSelect,
@@ -68,7 +79,7 @@ export async function createProject(userId: string, input: CreateProjectInput) {
 }
 
 export async function getProject(userId: string, projectId: string) {
-  await ownProject(userId, projectId);
+  await ownProject(userId, projectId, "view");
   return db.project.findUniqueOrThrow({
     where: { id: projectId },
     select: {
@@ -90,10 +101,14 @@ export async function getProject(userId: string, projectId: string) {
 export async function updateProject(userId: string, projectId: string, input: UpdateProjectInput) {
   await ownProject(userId, projectId);
   const data: Prisma.ProjectUpdateInput = { ...input };
-  if (input.allowedOrigins !== undefined || input.tourOrigins !== undefined) {
+  if (
+    input.allowedOrigins !== undefined ||
+    input.tourOrigins !== undefined ||
+    input.tourOriginsUntil !== undefined
+  ) {
     const current = await db.project.findUniqueOrThrow({
       where: { id: projectId },
-      select: { allowedOrigins: true, tourOrigins: true },
+      select: { allowedOrigins: true, tourOrigins: true, tourOriginsUntil: true },
     });
     const r = resolveTourOrigins(current, input);
     if (!r.ok)
@@ -103,12 +118,22 @@ export async function updateProject(userId: string, projectId: string, input: Up
           message: `Add ${r.notAllowed.join(", ")} to the allowed origins first.`,
         },
       ]);
-    data.tourOrigins = r.tourOrigins;
+    const next = settleTourSchedule(
+      {
+        tourOrigins: current.tourOrigins,
+        until: (current.tourOriginsUntil ?? {}) as Record<string, string>,
+      },
+      r.tourOrigins,
+      input.tourOrigins !== undefined,
+      input.tourOriginsUntil,
+    );
+    data.tourOrigins = next.tourOrigins;
+    data.tourOriginsUntil = next.until;
   }
   return db.project.update({ where: { id: projectId }, data, select: projectSelect });
 }
 
 export async function deleteProject(userId: string, projectId: string) {
-  await ownProject(userId, projectId);
+  await ownProject(userId, projectId, "owner");
   await db.project.delete({ where: { id: projectId } });
 }

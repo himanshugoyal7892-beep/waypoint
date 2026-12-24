@@ -14,7 +14,7 @@ export function parseRange(value: string | null | undefined): RangeDays {
 
 /** Aggregates a tour's events for the last `days` days (one grouped SQL query). */
 export async function getTourAnalytics(userId: string, tourId: string, days: RangeDays) {
-  await ownTour(userId, tourId);
+  await ownTour(userId, tourId, "view");
   const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
   const [rows, steps] = await Promise.all([
     db.$queryRaw<EventCountRow[]>`
@@ -37,7 +37,7 @@ export async function getTourAnalytics(userId: string, tourId: string, days: Ran
 
 /** Project-wide visits, visitors and a per-tour summary for the last `days` days. */
 export async function getProjectAnalytics(userId: string, projectId: string, days: RangeDays) {
-  await ownProject(userId, projectId);
+  await ownProject(userId, projectId, "view");
   const keys = dayKeys(days);
   const since = new Date(`${keys[0]}T00:00:00Z`);
   const [daily, active, identifiedActive, returning, tours, tourRows, recent] = await Promise.all([

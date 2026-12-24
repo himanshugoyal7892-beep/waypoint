@@ -1,4 +1,5 @@
 import "server-only";
+import { projectAccessWhere } from "../authz";
 import { db } from "../db";
 import { ownProject } from "../ownership";
 import { buildChecklist, type Checklist } from "./checklist";
@@ -201,7 +202,7 @@ async function loadInsights(projectIds: string[]): Promise<ProjectInsights[]> {
 }
 
 export async function getProjectInsights(userId: string, projectId: string) {
-  await ownProject(userId, projectId);
+  await ownProject(userId, projectId, "view");
   const [one] = await loadInsights([projectId]);
   return one!;
 }
@@ -209,7 +210,8 @@ export async function getProjectInsights(userId: string, projectId: string) {
 /** Every project of the user, most recently created first. */
 export async function getHomeInsights(userId: string) {
   const ids = await db.project.findMany({
-    where: { createdById: userId },
+    // Own projects and ones shared with this user.
+    where: projectAccessWhere(userId, "view"),
     orderBy: { createdAt: "desc" },
     select: { id: true },
   });

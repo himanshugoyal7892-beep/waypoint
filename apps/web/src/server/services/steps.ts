@@ -12,7 +12,7 @@ import {
 import { db, type Tx } from "../db";
 import { ApiError, badRequest } from "../http/errors";
 import { ownStep, ownTour } from "../ownership";
-import { stepSelect } from "./tours";
+import { stepSelect, clearApproval } from "./tours";
 
 /**
  * Writes the final 1..N order. Rows are first moved to unique negative positions because
@@ -36,7 +36,7 @@ async function orderedStepIds(tx: Tx, tourId: string): Promise<string[]> {
 }
 
 export async function listSteps(userId: string, tourId: string) {
-  await ownTour(userId, tourId);
+  await ownTour(userId, tourId, "view");
   return db.tourStep.findMany({
     where: { tourId },
     orderBy: { stepOrder: "asc" },
@@ -45,12 +45,13 @@ export async function listSteps(userId: string, tourId: string) {
 }
 
 export async function getStep(userId: string, stepId: string) {
-  await ownStep(userId, stepId);
+  await ownStep(userId, stepId, "view");
   return db.tourStep.findUniqueOrThrow({ where: { id: stepId }, select: stepSelect });
 }
 
 export async function createStep(userId: string, tourId: string, input: CreateStepInput) {
   await ownTour(userId, tourId);
+  await clearApproval(tourId);
   const { stepOrder, ...fields } = input;
   return db.$transaction(async (tx) => {
     const ids = await orderedStepIds(tx, tourId);
@@ -75,6 +76,7 @@ export async function createStep(userId: string, tourId: string, input: CreateSt
 
 export async function updateStep(userId: string, stepId: string, input: UpdateStepInput) {
   const { tourId } = await ownStep(userId, stepId);
+  await clearApproval(tourId);
   const { stepOrder, ...fields } = input;
   return db.$transaction(async (tx) => {
     const current = await tx.tourStep.findUniqueOrThrow({
@@ -103,6 +105,7 @@ export async function updateStep(userId: string, stepId: string, input: UpdateSt
 
 export async function deleteStep(userId: string, stepId: string) {
   const { tourId } = await ownStep(userId, stepId);
+  await clearApproval(tourId);
   await db.$transaction(async (tx) => {
     await tx.tourStep.delete({ where: { id: stepId } });
     await applyOrder(tx, await orderedStepIds(tx, tourId));
@@ -112,6 +115,7 @@ export async function deleteStep(userId: string, stepId: string) {
 
 export async function reorderSteps(userId: string, tourId: string, stepIds: string[]) {
   await ownTour(userId, tourId);
+  await clearApproval(tourId);
   return db.$transaction(async (tx) => {
     const existing = await orderedStepIds(tx, tourId);
     const err = validateReorder(existing, stepIds);

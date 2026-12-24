@@ -11,7 +11,8 @@ export type JourneyEventName =
   | "tour_skipped"
   | "tour_completed"
   | "element_not_found"
-  | "tour_error";
+  | "tour_error"
+  | "feedback_given";
 
 export interface JourneyRow {
   occurredAt: Date;
@@ -22,6 +23,8 @@ export interface JourneyRow {
   sessionId: string;
   currentUrl: string;
   errorCode: string | null;
+  /** "Was this helpful?" answer: 1 yes, -1 no. */
+  value?: number | null;
 }
 
 export interface TourInfo {
@@ -39,6 +42,7 @@ export interface JourneyEvent {
   stepTitle: string | null;
   totalSteps: number;
   page: string;
+  value?: number | null;
 }
 
 export interface JourneyVisit {
@@ -102,6 +106,7 @@ export function buildJourney(rows: readonly JourneyRow[], tours: ReadonlyMap<str
       stepTitle: r.stepId ? (info?.stepTitles.get(r.stepId) ?? null) : null,
       totalSteps: info?.totalSteps ?? 0,
       page,
+      ...(r.value != null ? { value: r.value } : {}),
     };
     const v = visits.get(r.sessionId) ?? {
       sessionId: r.sessionId,

@@ -1,7 +1,8 @@
 import "server-only";
-import type { AnalyticsEventPayload } from "@waypoint/shared";
+import type { AnalyticsEventPayload, GoalEventInput } from "@waypoint/shared";
 import { db } from "../db";
-import { toEventRows, visitorStateDeltas } from "./event-rows";
+import { recordAlerts } from "../alerts/service";
+import { clampOccurredAt, toEventRows, visitorStateDeltas } from "./event-rows";
 
 /**
  * Stores a validated batch. Duplicate clientEventIds are ignored (idempotent retries and
@@ -49,6 +50,12 @@ export async function ingestEvents(
     ? await db.analyticsEvent.createMany({ data: rows, skipDuplicates: true })
     : { count: 0 };
   if (fresh.length) await applyVisitorState(fresh, knownKeys, now);
+  // Steps that can't find their element raise alerts; steps that work again close them.
+  if (
+    result.count &&
+    rows.some((r) => r.eventName === "element_not_found" || r.eventName === "step_viewed")
+  )
+    await recordAlerts(projectId, rows).catch(() => undefined);
   return { accepted: result.count, dropped };
 }
 
@@ -72,4 +79,71 @@ async function applyVisitorState(
       update: { shows: { increment: d.showsIncrement }, ...set },
     });
   }
+}
+
+/**
+ * Stores goals reached on the site (data layer events the project counts). Names the project
+ * doesn't count are dropped; only the name, ids and time are kept.
+ */
+export async function ingestGoals(
+  project: { id: string; goalEvents: string[] },
+  goals: GoalEventInput[],
+  now = new Date(),
+) {
+  const wanted = goals.filter((g) => project.goalEvents.includes(g.name));
+  if (!wanted.length) return { accepted: 0, dropped: goals.length };
+  const sent = [...new Set(wanted.flatMap((g) => (g.visitorKey ? [g.visitorKey] : [])))];
+  const known = new Set(
+    sent.length
+      ? (
+          await db.visitorProfile.findMany({
+            where: { projectId: project.id, visitorKey: { in: sent } },
+            select: { visitorKey: true },
+          })
+        ).map((p) => p.visitorKey)
+      : [],
+  );
+  const r = await db.goalEvent.createMany({
+    data: wanted.map((g) => ({
+      clientEventId: g.clientEventId,
+      projectId: project.id,
+      name: g.name,
+      anonymousVisitorId: g.anonymousVisitorId,
+      visitorKey: g.visitorKey && known.has(g.visitorKey) ? g.visitorKey : null,
+      sessionId: g.sessionId,
+      occurredAt: clampOccurredAt(g.timestamp, now),
+    })),
+    skipDuplicates: true,
+  });
+  return { accepted: r.count, dropped: goals.length - wanted.length };
+}
+
+/** Checklist items for a visitor, each done once they reached its goal. */
+export async function checklistFor(
+  project: { id: string; checklistItems: unknown; checklistTitle: string | null },
+  visitorKey: string | null,
+) {
+  const items = (Array.isArray(project.checklistItems) ? project.checklistItems : []) as {
+    label: string;
+    goal: string;
+  }[];
+  const done = new Set(
+    visitorKey && items.length
+      ? (
+          await db.goalEvent.findMany({
+            where: {
+              projectId: project.id,
+              visitorKey,
+              name: { in: items.map((i) => i.goal) },
+            },
+            distinct: ["name"],
+            select: { name: true },
+          })
+        ).map((g) => g.name)
+      : [],
+  );
+  return {
+    title: project.checklistTitle ?? "Get started",
+    items: items.map((i) => ({ label: i.label, goal: i.goal, done: done.has(i.goal) })),
+  };
 }

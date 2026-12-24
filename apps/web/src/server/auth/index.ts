@@ -14,7 +14,14 @@ const provider: AuthProvider = clerkProvider;
 export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   const identity = await provider.getIdentity();
   if (!identity) return null;
-  return syncUser({ user: { upsert: (args) => db.user.upsert(args) } }, identity);
+  const user = await syncUser({ user: { upsert: (args) => db.user.upsert(args) } }, identity);
+  // Projects shared with this email become theirs to open (Clerk verifies the address).
+  if (user.email)
+    await db.projectMember.updateMany({
+      where: { email: user.email.toLowerCase(), userId: null },
+      data: { userId: user.id },
+    });
+  return user;
 });
 
 /** For API routes: throws 401 when signed out. */

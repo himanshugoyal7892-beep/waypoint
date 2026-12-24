@@ -20,7 +20,7 @@ export async function getInstallInstructions(
   userId: string,
   projectId: string,
 ): Promise<InstallInstructions> {
-  await ownProject(userId, projectId);
+  await ownProject(userId, projectId, "view");
   const project = await db.project.findUniqueOrThrow({
     where: { id: projectId },
     select: { publicKey: true, allowedOrigins: true },

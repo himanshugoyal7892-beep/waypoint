@@ -4,6 +4,7 @@ import {
   assertStepOwner,
   assertTourOwner,
   type OwnershipStore,
+  type ProjectAccessWhere,
 } from "@/server/authz";
 import { ApiError } from "@/server/http/errors";
 
@@ -20,25 +21,39 @@ const steps = [
   { id: "s_alice", tourId: "t_alice" },
   { id: "s_bob", tourId: "t_bob" },
 ];
-const ownerOfProject = (projectId: string) => projects.find((p) => p.id === projectId)?.createdById;
-const ownerOfTour = (tourId: string) =>
-  ownerOfProject(tours.find((t) => t.id === tourId)?.projectId ?? "");
+// Carol edits Alice's project; Dave can only view it.
+const members = [
+  { projectId: "p_alice", userId: "u_carol", role: "EDITOR" as const },
+  { projectId: "p_alice", userId: "u_dave", role: "VIEWER" as const },
+];
+/** Evaluates a project access filter the way Prisma would. */
+function allows(projectId: string, w: ProjectAccessWhere): boolean {
+  const p = projects.find((x) => x.id === projectId);
+  if (!p) return false;
+  if ("createdById" in w) return p.createdById === w.createdById;
+  const [own, viaMember] = w.OR;
+  if (p.createdById === own.createdById) return true;
+  const { userId, role } = viaMember.members.some;
+  return members.some(
+    (m) => m.projectId === projectId && m.userId === userId && role.in.includes(m.role),
+  );
+}
+const projectOfTour = (tourId: string) => tours.find((t) => t.id === tourId)?.projectId ?? "";
 
 const calls: unknown[] = [];
 const store: OwnershipStore = {
   project: {
     findFirst: async ({ where }) => {
       calls.push(where);
-      const p = projects.find((x) => x.id === where.id && x.createdById === where.createdById);
+      const { id, ...access } = where;
+      const p = projects.find((x) => x.id === id && allows(x.id, access as ProjectAccessWhere));
       return p ? { id: p.id } : null;
     },
   },
   tour: {
     findFirst: async ({ where }) => {
       calls.push(where);
-      const t = tours.find(
-        (x) => x.id === where.id && ownerOfProject(x.projectId) === where.project.createdById,
-      );
+      const t = tours.find((x) => x.id === where.id && allows(x.projectId, where.project));
       return t ? { id: t.id, projectId: t.projectId } : null;
     },
   },
@@ -46,7 +61,7 @@ const store: OwnershipStore = {
     findFirst: async ({ where }) => {
       calls.push(where);
       const s = steps.find(
-        (x) => x.id === where.id && ownerOfTour(x.tourId) === where.tour.project.createdById,
+        (x) => x.id === where.id && allows(projectOfTour(x.tourId), where.tour.project),
       );
       return s ? { id: s.id, tourId: s.tourId } : null;
     },
@@ -79,8 +94,8 @@ describe("project ownership", () => {
     await expectNotFound(assertProjectOwner(store, "u_alice", ""));
     expect(calls.length).toBe(before);
   });
-  it("always filters by owner in the query", async () => {
-    await assertProjectOwner(store, "u_bob", "p_bob");
+  it("always filters by access in the query", async () => {
+    await assertProjectOwner(store, "u_bob", "p_bob", "owner");
     expect(calls.at(-1)).toEqual({ id: "p_bob", createdById: "u_bob" });
   });
 });
@@ -95,9 +110,17 @@ describe("tour ownership", () => {
   it("denies other users", async () => {
     await expectNotFound(assertTourOwner(store, "u_bob", "t_alice"));
   });
-  it("filters through the project owner", async () => {
+  it("filters through the project's access rules", async () => {
     await assertTourOwner(store, "u_bob", "t_bob");
-    expect(calls.at(-1)).toEqual({ id: "t_bob", project: { createdById: "u_bob" } });
+    expect(calls.at(-1)).toMatchObject({
+      id: "t_bob",
+      project: {
+        OR: [
+          { createdById: "u_bob" },
+          { members: { some: { userId: "u_bob", role: { in: ["EDITOR"] } } } },
+        ],
+      },
+    });
   });
 });
 
@@ -110,5 +133,30 @@ describe("step ownership", () => {
   });
   it("denies other users", async () => {
     await expectNotFound(assertStepOwner(store, "u_alice", "s_bob"));
+  });
+});
+
+describe("shared projects", () => {
+  async function status(p: Promise<unknown>) {
+    return p.then(
+      () => 200,
+      (e: ApiError) => e.status,
+    );
+  }
+  it("lets an editor view and change, but not do owner-only things", async () => {
+    expect(await status(assertProjectOwner(store, "u_carol", "p_alice", "view"))).toBe(200);
+    expect(await status(assertTourOwner(store, "u_carol", "t_alice"))).toBe(200);
+    expect(await status(assertStepOwner(store, "u_carol", "s_alice"))).toBe(200);
+    expect(await status(assertProjectOwner(store, "u_carol", "p_alice", "owner"))).toBe(403);
+  });
+  it("lets a viewer look, and says clearly they can't change anything", async () => {
+    expect(await status(assertProjectOwner(store, "u_dave", "p_alice", "view"))).toBe(200);
+    expect(await status(assertTourOwner(store, "u_dave", "t_alice", "view"))).toBe(200);
+    expect(await status(assertTourOwner(store, "u_dave", "t_alice"))).toBe(403);
+    expect(await status(assertStepOwner(store, "u_dave", "s_alice"))).toBe(403);
+  });
+  it("still hides other projects completely", async () => {
+    expect(await status(assertProjectOwner(store, "u_carol", "p_bob", "view"))).toBe(404);
+    expect(await status(assertTourOwner(store, "u_dave", "t_bob"))).toBe(404);
   });
 });

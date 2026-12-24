@@ -1,5 +1,6 @@
 import {
   PUBLIC_KEY_PATTERN,
+  activeTourOrigins,
   isOriginAllowed,
   publicToursQuerySchema,
   type PublicToursResponse,
@@ -32,7 +33,13 @@ export async function GET(req: NextRequest, ctx: Ctx) {
     const body: PublicToursResponse = {
       // Tours only start on the websites switched on under "Where tours show". Other allowed
       // websites (e.g. production while testing on UAT) get none.
-      tours: isOriginAllowed(origin, project.tourOrigins)
+      tours: isOriginAllowed(
+        origin,
+        activeTourOrigins(
+          project.tourOrigins,
+          project.tourOriginsUntil as Record<string, unknown> | null,
+        ),
+      )
         ? await getEligibleTours(project.id, path)
         : [],
       identity: publicIdentity(project),
@@ -46,6 +53,13 @@ export async function GET(req: NextRequest, ctx: Ctx) {
           font: project.tipFont,
           backdrop: project.tipBackdrop,
         },
+        helpButton: project.helpButton,
+        ga4: project.ga4Forward,
+        goals: project.goalEvents,
+        checklist:
+          Array.isArray(project.checklistItems) && project.checklistItems.length > 0
+            ? { title: project.checklistTitle ?? "Get started" }
+            : null,
       },
     };
     return json(body, {
